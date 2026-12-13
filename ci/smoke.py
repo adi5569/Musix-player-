@@ -50,8 +50,15 @@ def session(tag):
     print('@@SESSION', tag, states, flush=True)
 
 adb('logcat', '-c')
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
+time.sleep(30)  # let the freshly booted emulator settle
+adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS')
 adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity')
-time.sleep(12)
+time.sleep(15)
+for _ in range(3):
+    if any(n.get('text') == 'Wait' for n in nodes()):
+        tap('Wait')
+texts('start')
 
 def place(label, lowest=False):
     found = []

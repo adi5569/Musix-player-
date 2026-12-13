@@ -20,6 +20,7 @@ class PlaybackService : MediaSessionService() {
         )
         session = MediaSession.Builder(this, VlcPlayer(this))
             .setSessionActivity(openApp)
+            .setBitmapLoader(ArtworkBitmapLoader(this))
             .setCallback(object : MediaSession.Callback {
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,

@@ -36,5 +36,5 @@ jobs:
             gh release create "v$VERSION" "Musix-player-$VERSION.apk" \
               --target "$GITHUB_SHA" \
               --title "Musix player $VERSION" \
-              --notes "Player muzical Material 3 pentru Android 8+ (arm64). Descarcă APK-ul și deschide-l pe telefon. Dacă ai deja o versiune instalată din altă compilare, dezinstaleaz-o întâi."
+              --notes-file RELEASE_NOTES.md
           fi

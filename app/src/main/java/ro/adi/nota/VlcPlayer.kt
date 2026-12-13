@@ -118,10 +118,14 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
             .setShuffleModeEnabled(shuffled)
         if (queue.isEmpty()) return builder.setPlaybackState(Player.STATE_IDLE).build()
 
+        // Aceeași piesă poate apărea de mai multe ori în coadă, dar UID-urile trebuie să fie unice.
+        val copies = HashMap<String, Int>()
         val playlist = queue.mapIndexed { i, item ->
+            val copy = (copies[item.mediaId] ?: 0) + 1
+            copies[item.mediaId] = copy
             val known = item.requestMetadata.extras?.getLong("duration") ?: 0L
             val duration = if (i == index && lengthMs > 0) lengthMs else known
-            SimpleBasePlayer.MediaItemData.Builder(item.mediaId)
+            SimpleBasePlayer.MediaItemData.Builder("$copy#${item.mediaId}")
                 .setMediaItem(item)
                 .setIsSeekable(true)
                 .setDurationUs(if (duration > 0) duration * 1000 else C.TIME_UNSET)
@@ -195,16 +199,74 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
 
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
         if (shuffleModeEnabled != shuffled && queue.isNotEmpty()) {
-            val current = queue[index].mediaId
+            val current = queue[index]
             if (shuffleModeEnabled) {
                 queue = shuffledFrom(queue, index)
                 index = 0
             } else {
                 queue = unshuffled
-                index = queue.indexOfFirst { it.mediaId == current }.coerceAtLeast(0)
+                index = queue.indexOfFirst { it === current }.coerceAtLeast(0)
             }
         }
         shuffled = shuffleModeEnabled
+        return done()
+    }
+
+    override fun handleAddMediaItems(at: Int, mediaItems: List<MediaItem>): ListenableFuture<*> {
+        if (mediaItems.isEmpty()) return done()
+        val wasEmpty = queue.isEmpty()
+        val target = at.coerceIn(0, queue.size)
+        val updated = queue.toMutableList().apply { addAll(target, mediaItems) }
+        if (!shuffled || wasEmpty) {
+            unshuffled = updated
+        } else {
+            val current = queue[index]
+            val original = unshuffled.toMutableList()
+            val where = if (target == index + 1) original.indexOfFirst { it === current } + 1 else original.size
+            original.addAll(where, mediaItems)
+            unshuffled = original
+        }
+        if (!wasEmpty && target <= index) index += mediaItems.size
+        queue = updated
+        if (wasEmpty) {
+            stopped = false
+            load(0)
+        }
+        return done()
+    }
+
+    override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
+        val from = fromIndex.coerceIn(0, queue.size)
+        val to = toIndex.coerceIn(from, queue.size)
+        if (from == to) return done()
+        val removed = queue.subList(from, to).toList()
+        val currentRemoved = index in from until to
+        queue = queue.toMutableList().apply { subList(from, to).clear() }
+        unshuffled = if (shuffled) unshuffled.filterNot { item -> removed.any { it === item } } else queue
+        when {
+            queue.isEmpty() -> {
+                pausePlayback()
+                closeCurrent()
+                index = 0
+                stopped = true
+            }
+            currentRemoved -> load(from.coerceAtMost(queue.lastIndex))
+            index >= to -> index -= to - from
+        }
+        return done()
+    }
+
+    override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int): ListenableFuture<*> {
+        if (fromIndex !in queue.indices || toIndex <= fromIndex) return done()
+        val current = queue[index]
+        val items = queue.toMutableList()
+        val range = items.subList(fromIndex, toIndex.coerceAtMost(items.size))
+        val moved = range.toList()
+        range.clear()
+        items.addAll(newIndex.coerceIn(0, items.size), moved)
+        queue = items
+        if (!shuffled) unshuffled = items
+        index = items.indexOfFirst { it === current }
         return done()
     }
 

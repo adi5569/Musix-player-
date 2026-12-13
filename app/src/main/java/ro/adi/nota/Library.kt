@@ -20,7 +20,19 @@ data class Track(
     val albumKey: String = "",
     val albumId: Long = 0,
     val trackNumber: Int = 0,
+    val dateAdded: Long = 0,
 )
+
+enum class SongSort(val label: String) {
+    TITLE("Titlu"), ARTIST("Artist"), RECENT("Adăugate recent"), DURATION("Durată")
+}
+
+fun List<Track>.sortedFor(sort: SongSort): List<Track> = when (sort) {
+    SongSort.TITLE -> sortedBy { it.title.lowercase() }
+    SongSort.ARTIST -> sortedWith(compareBy<Track> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+    SongSort.RECENT -> sortedByDescending { it.dateAdded }
+    SongSort.DURATION -> sortedByDescending { it.durationMs }
+}
 
 data class Album(val key: String, val title: String, val artist: String, val tracks: List<Track>)
 
@@ -91,6 +103,7 @@ private fun scanMediaStore(context: Context): List<Track> {
         MediaStore.Audio.Media.ALBUM,
         MediaStore.Audio.Media.ALBUM_ID,
         MediaStore.Audio.Media.TRACK,
+        MediaStore.Audio.Media.DATE_ADDED,
     )
     context.contentResolver.query(
         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -112,6 +125,7 @@ private fun scanMediaStore(context: Context): List<Track> {
                 albumKey = "media:${c.getLong(7)}",
                 albumId = c.getLong(7),
                 trackNumber = c.getInt(8),
+                dateAdded = c.getLong(9),
             )
         }
     }
@@ -128,6 +142,7 @@ private fun scanFolder(context: Context, tree: Uri): List<Track> {
         Document.COLUMN_DISPLAY_NAME,
         Document.COLUMN_MIME_TYPE,
         Document.COLUMN_SIZE,
+        Document.COLUMN_LAST_MODIFIED,
     )
     while (pending.isNotEmpty()) {
         val (folderId, folderName) = pending.removeFirst()
@@ -147,6 +162,7 @@ private fun scanFolder(context: Context, tree: Uri): List<Track> {
                         size = c.getLong(3),
                         album = folderName,
                         albumKey = "folder:$folderId",
+                        dateAdded = c.getLong(4) / 1000,
                     )
                 }
             }

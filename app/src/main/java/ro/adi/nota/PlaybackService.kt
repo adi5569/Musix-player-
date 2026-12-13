@@ -18,7 +18,9 @@ class PlaybackService : MediaSessionService() {
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
-        session = MediaSession.Builder(this, VlcPlayer(this))
+        val player = VlcPlayer(this)
+        SleepTimer.attach(player)
+        session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
             .setBitmapLoader(ArtworkBitmapLoader(this))
             .setCallback(object : MediaSession.Callback {
@@ -42,6 +44,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        SleepTimer.detach()
         session?.run {
             player.release()
             release()

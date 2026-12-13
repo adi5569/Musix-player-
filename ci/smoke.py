@@ -39,7 +39,7 @@ def texts(tag):
 def shot(name):
     open(name + '.png', 'wb').write(adb('exec-out', 'screencap', '-p'))
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', name + '.png',
-                    '-vf', 'scale=540:-1', '-q:v', '6', name + '.jpg'], check=True)
+                    '-vf', 'scale=360:-1', '-q:v', '6', name + '.jpg'], check=True)
     data = base64.b64encode(open(name + '.jpg', 'rb').read()).decode()
     for i in range(0, len(data), 3000):
         print(f'@@SHOT {name} {data[i:i + 3000]}', flush=True)
@@ -53,26 +53,57 @@ adb('logcat', '-c')
 adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity')
 time.sleep(12)
 
-def notification(tag):
-    adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(4)
-    shot(tag)
-    out = adb('shell', 'dumpsys', 'notification', '--noredact').decode(errors='ignore')
-    block = [l.strip() for l in out.splitlines() if 'largeIcon' in l or 'android.title=' in l]
-    print('@@TEXT', tag, ' | '.join(block)[:600], flush=True)
-    adb('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(2)
+def place(label, lowest=False):
+    found = []
+    for n in nodes():
+        if label in (n.get('text'), n.get('content-desc')):
+            x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+            found.append(((x1 + x2) // 2, (y1 + y2) // 2))
+    if not found:
+        return None
+    return sorted(found, key=lambda p: p[1])[-1 if lowest else 0]
 
-tap('Melodii')
-tap('Cu coperta', wait=6); session('cover')
-key(3); time.sleep(3)
-notification('01-cu-coperta')
-adb('shell', 'cmd', 'media_session', 'dispatch', 'next'); time.sleep(5); session('next')
-notification('02-fara-coperta')
-adb('shell', 'cmd', 'media_session', 'dispatch', 'previous'); time.sleep(2)
-adb('shell', 'cmd', 'media_session', 'dispatch', 'previous'); time.sleep(5); session('previous')
-notification('03-din-nou')
-for l in adb('logcat', '-d').decode(errors='ignore').splitlines():
-    if 'bitmap' in l.lower() and ('MediaSession' in l or 'Notification' in l or 'NotificationProvider' in l):
-        print('@@LOG', l[:250])
+def order(tag):
+    rows = []
+    for n in nodes():
+        if re.fullmatch(r'(Unda|Val) \d', n.get('text') or ''):
+            rows.append((int(re.findall(r'\d+', n.get('bounds'))[1]), n.get('text')))
+    print('@@TEXT', tag, ' > '.join(t for _, t in sorted(rows)), flush=True)
+
+tap('Melodii'); shot('01-melodii')
+tap('Opțiuni: Unda 2'); shot('02-meniu'); tap('Adaugă la favorite')
+tap('Unda 1', wait=5); session('play')
+tap('Opțiuni: Val 2'); tap('Redă următoarea')
+tap('Opțiuni: Val 1'); tap('Adaugă la coadă')
+key(127)
+tap('Unda 1', lowest=True); shot('03-redare'); texts('redare')
+tap('Favorită'); shot('04-favorita')
+tap('Coada de redare'); order('coada-initiala'); shot('05-coada')
+tap('Scoate: Unda 2'); order('dupa-stergere')
+p = place('Mută: Unda 3')
+if p:
+    adb('shell', 'input', 'swipe', str(p[0]), str(p[1]), str(p[0]), str(p[1] - 400), '1200'); time.sleep(3)
+    print('@@TAP drag Unda 3', flush=True)
+else:
+    print('@@MISSING handle', flush=True)
+order('dupa-tragere'); shot('06-coada-editata')
+tap('Următoarea'); session('next'); key(127); texts('dupa-next')
+tap('Scoate: Val 2', wait=4); session('removed-current'); key(127); texts('dupa-stergerea-curentei')
+tap('Coada de redare')
+tap('Opțiuni de redare'); shot('07-temporizator'); tap('Oprire în 15 min'); shot('08-temporizator-activ'); texts('temporizator')
+key(4)
+tap('Liste'); tap('Listă nouă'); adb('shell', 'input', 'text', 'Drum'); time.sleep(2); tap('Creează')
+tap('Melodii'); tap('Opțiuni: Val 1'); tap('Adaugă în listă'); shot('09-adauga-in-lista'); tap('Drum')
+tap('Liste'); shot('10-liste'); texts('liste')
+tap('Drum'); shot('11-lista-drum'); texts('lista-drum'); key(4)
+tap('Favorite'); order('favorite'); key(4)
+tap('Melodii'); order('sortare-titlu'); tap('Sortează'); tap('Artist'); order('sortare-artist')
+# Listele rămân după repornirea aplicației.
+adb('shell', 'am', 'force-stop', 'ro.adi.nota'); time.sleep(2)
+adb('shell', 'cmd', 'uimode', 'night', 'yes')
+adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity'); time.sleep(10)
+tap('Liste'); texts('dupa-repornire')
+tap('Melodii'); tap('Val 1', wait=5); key(127); tap('Val 1', lowest=True); shot('12-redare-intunecat')
 
 log = adb('logcat', '-d').decode(errors='ignore').splitlines()
 crash = [i for i, l in enumerate(log) if 'FATAL EXCEPTION' in l]

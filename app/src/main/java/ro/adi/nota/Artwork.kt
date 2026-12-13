@@ -79,7 +79,7 @@ fun Artwork(
     }
 }
 
-private fun loadArt(context: Context, uri: String, sizePx: Int): Bitmap? {
+fun loadArt(context: Context, uri: String, sizePx: Int): Bitmap? {
     val embedded = runCatching {
         val retriever = MediaMetadataRetriever()
         try {

@@ -27,6 +27,7 @@ data class Album(val key: String, val title: String, val artist: String, val tra
 data class Artist(val name: String, val tracks: List<Track>)
 
 private const val UNKNOWN_ARTIST = "Artist necunoscut"
+const val EXTRA_TRACK_URI = "trackUri"
 
 fun albumsOf(tracks: List<Track>): List<Album> = tracks
     .groupBy { it.albumKey }
@@ -161,6 +162,8 @@ fun Track.toMediaItem(): MediaItem = MediaItem.Builder()
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
+            // Din acest fișier citește ArtworkBitmapLoader coperta pentru notificare.
+            .setExtras(Bundle().apply { putString(EXTRA_TRACK_URI, uri) })
             // Coperta din notificare și de pe ecranul blocat, pentru muzica indexată de Android.
             .setArtworkUri(if (albumId > 0) Uri.parse("content://media/external/audio/albumart/$albumId") else null)
             .build()

@@ -1,19 +1,13 @@
 set -e
 mkdir -p /tmp/music && cd /tmp/music
-ffmpeg -loglevel error -f lavfi -i color=c=0x2277cc:s=600x600 -frames:v 1 /tmp/blue.png
-ffmpeg -loglevel error -f lavfi -i color=c=0xcc3355:s=600x600 -frames:v 1 /tmp/red.png
-mp3() { # file title artist album track cover
-  ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=60 -i "$6" -map 0:a -map 1:v -c:v copy \
-    -id3v2_version 3 -disposition:v attached_pic \
-    -metadata title="$2" -metadata artist="$3" -metadata album="$4" -metadata track="$5" "$1"
+ffmpeg -loglevel error -f lavfi -i testsrc2=s=1600x1600 -frames:v 1 /tmp/detail.png
+mp3() { # file title album cover
+  ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=120 -i "$4" -map 0:a -map 1:v -c:v copy \
+    -id3v2_version 3 -disposition:v attached_pic -metadata title="$2" -metadata artist="Ana Test" -metadata album="$3" "$1"
 }
-mp3 unda1.mp3 "Unda 1" "Ana Test" "Zori" 1 /tmp/blue.png
-mp3 unda2.mp3 "Unda 2" "Ana Test" "Zori" 2 /tmp/blue.png
-mp3 val1.mp3 "Val 1" "Bogdan Test" "Apus" 1 /tmp/red.png
-for ext in flac ogg opus wav m4a; do
-  ffmpeg -loglevel error -f lavfi -i sine=frequency=330:duration=30 \
-    -metadata title="Format $ext" -metadata artist="Bogdan Test" -metadata album="Formate" "format.$ext"
-done
+mp3 art.mp3 "Cu coperta" "Zori" /tmp/detail.png
+ffmpeg -loglevel error -f lavfi -i sine=frequency=330:duration=120 \
+  -metadata title="Fara coperta" -metadata artist="Ana Test" -metadata album="Simplu" plain.m4a
 cd "$GITHUB_WORKSPACE"
 adb install -g app/build/outputs/apk/debug/app-debug.apk
 adb shell mkdir -p /sdcard/Music

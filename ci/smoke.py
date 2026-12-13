@@ -39,7 +39,7 @@ def texts(tag):
 def shot(name):
     open(name + '.png', 'wb').write(adb('exec-out', 'screencap', '-p'))
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', name + '.png',
-                    '-vf', 'scale=360:-1', '-q:v', '6', name + '.jpg'], check=True)
+                    '-vf', 'scale=540:-1', '-q:v', '6', name + '.jpg'], check=True)
     data = base64.b64encode(open(name + '.jpg', 'rb').read()).decode()
     for i in range(0, len(data), 3000):
         print(f'@@SHOT {name} {data[i:i + 3000]}', flush=True)
@@ -52,32 +52,27 @@ def session(tag):
 adb('logcat', '-c')
 adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity')
 time.sleep(12)
-shot('01-albume'); texts('albume')
-tap('Artiști'); shot('02-artisti'); texts('artisti')
-tap('Melodii'); shot('03-melodii'); texts('melodii')
-tap('Unda 1', wait=5); session('after-tap')
-shot('04-miniplayer')
-key(127); session('paused')
-tap('Unda 1', lowest=True); shot('05-nowplaying'); texts('nowplaying')
-tap('Coada de redare'); shot('06-coada'); texts('coada')
-tap('Unda 2', wait=4); session('queue-jump')
-key(4); key(4)
-tap('Albume'); tap('Zori'); shot('07-album'); texts('album')
-key(4)
-tap('Caută'); adb('shell', 'input', 'text', 'Val'); time.sleep(3); shot('08-cautare'); texts('cautare')
-key(4); key(4)
-# Background playback and every format in turn.
+
+def notification(tag):
+    adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(4)
+    shot(tag)
+    out = adb('shell', 'dumpsys', 'notification', '--noredact').decode(errors='ignore')
+    block = [l.strip() for l in out.splitlines() if 'largeIcon' in l or 'android.title=' in l]
+    print('@@TEXT', tag, ' | '.join(block)[:600], flush=True)
+    adb('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(2)
+
 tap('Melodii')
-for ext in ['flac', 'ogg', 'opus', 'wav', 'm4a']:
-    key(127)
-    tap(f'Format {ext}', wait=4)
-    session(ext)
-key(3); time.sleep(4); session('home')
-adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3); shot('09-notificare')
-adb('shell', 'cmd', 'statusbar', 'collapse')
-adb('shell', 'cmd', 'uimode', 'night', 'yes')
-adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity'); time.sleep(6)
-shot('10-intunecat')
+tap('Cu coperta', wait=6); session('cover')
+key(3); time.sleep(3)
+notification('01-cu-coperta')
+adb('shell', 'cmd', 'media_session', 'dispatch', 'next'); time.sleep(5); session('next')
+notification('02-fara-coperta')
+adb('shell', 'cmd', 'media_session', 'dispatch', 'previous'); time.sleep(2)
+adb('shell', 'cmd', 'media_session', 'dispatch', 'previous'); time.sleep(5); session('previous')
+notification('03-din-nou')
+for l in adb('logcat', '-d').decode(errors='ignore').splitlines():
+    if 'bitmap' in l.lower() and ('MediaSession' in l or 'Notification' in l or 'NotificationProvider' in l):
+        print('@@LOG', l[:250])
 
 log = adb('logcat', '-d').decode(errors='ignore').splitlines()
 crash = [i for i, l in enumerate(log) if 'FATAL EXCEPTION' in l]

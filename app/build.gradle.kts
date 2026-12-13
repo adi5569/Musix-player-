@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "ro.adi.nota"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ro.adi.nota"

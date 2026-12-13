@@ -51,7 +51,14 @@ private val COMMANDS = Player.Commands.Builder().addAll(
 /** Un Player Media3 care folosește libVLC ca motor de decodare. */
 class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainLooper()) {
 
-    private val vlc = LibVLC(context, arrayListOf("--no-video"))
+    private val vlc = LibVLC(
+        context,
+        arrayListOf(
+            "--no-video",
+            "--audio-resampler=soxr", // reeșantionare de calitate, ex. 44,1 -> 48 kHz
+            "--file-caching=1000", // buffer de o secundă, contra întreruperilor
+        ),
+    )
     private val mp = MediaPlayer(vlc)
     private val handler = Handler(Looper.getMainLooper())
 

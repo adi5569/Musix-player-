@@ -1,12 +1,12 @@
 # Musix player
 
-Player muzical Material 3 pentru Android (numele aplicației: Nota).
+Player muzical Material 3 pentru Android.
 Kotlin, Jetpack Compose, libVLC (decodare), Media3 (redare în fundal și controale media).
 Necesită Android 8.0+ și procesor arm64.
 
 ## Cum obții APK-ul
 
-**GitHub:** Actions > build-apk > ultima rulare > Artifacts > `nota-apk`.
+**GitHub:** Actions > build-apk > ultima rulare > Artifacts > `musix-player-apk`.
 
 **Android Studio:** File > Open > acest folder, aștepți sincronizarea, apoi Run pe telefon.
 

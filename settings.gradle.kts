@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "nota"
+rootProject.name = "musix-player"
 include(":app")

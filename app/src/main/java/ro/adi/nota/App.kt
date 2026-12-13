@@ -145,7 +145,7 @@ fun App() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Nota") },
+                title = { Text("Musix player") },
                 actions = {
                     IconButton(onClick = { refresh++ }) { Icon(Icons.Rounded.Refresh, "Rescanează") }
                     IconButton(onClick = { pickFolder.launch(null) }) {

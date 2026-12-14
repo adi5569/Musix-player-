@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,10 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,12 +74,20 @@ fun App() {
     var loading by remember { mutableStateOf(true) }
 
     // Navigare
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val settings = remember { Settings.get(context) }
+    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.ordinal) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var albumKey by rememberSaveable { mutableStateOf<String?>(null) }
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var listId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var sort by rememberSaveable { mutableStateOf(SongSort.TITLE) }
+
+    val userData = remember { UserData.get(context) }
+    var addingTrack by remember { mutableStateOf<String?>(null) }
+    var creatingList by remember { mutableStateOf(false) }
 
     val controller = rememberController()
     val now = rememberNowPlaying(controller)
@@ -105,10 +118,14 @@ fun App() {
         loading = false
     }
 
-    val albums = remember(tracks) { albumsOf(tracks) }
-    val artists = remember(tracks) { artistsOf(tracks) }
-    val found = remember(tracks, query) {
-        if (query.isBlank()) tracks else tracks.filter {
+    // Durata 0 înseamnă necunoscută (fișiere din folderele adăugate), deci acelea rămân.
+    val shownTracks = remember(tracks, settings.hideShort) {
+        if (settings.hideShort) tracks.filterNot { it.durationMs in 1 until 30_000 } else tracks
+    }
+    val albums = remember(shownTracks) { albumsOf(shownTracks) }
+    val artists = remember(shownTracks) { artistsOf(shownTracks) }
+    val found = remember(shownTracks, query) {
+        if (query.isBlank()) shownTracks else shownTracks.filter {
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
         }
     }
@@ -116,6 +133,14 @@ fun App() {
     val foundArtists = remember(found) { artistsOf(found) }
     val album = albums.find { it.key == albumKey }
     val artist = artists.find { it.name == artistName }
+    val byUri = remember(tracks) { tracks.associateBy { it.uri } }
+    val favoriteTracks = remember(tracks, userData.favorites) { tracks.filter { it.uri in userData.favorites } }
+    val playlist = userData.playlists.find { it.id == listId }
+    val openList: Pair<String, List<Track>>? = when {
+        listId == FAVORITES_ID -> "Favorite" to favoriteTracks
+        playlist != null -> playlist.name to playlist.uris.mapNotNull { byUri[it] }
+        else -> null
+    }
 
     fun play(list: List<Track>, start: Int) {
         val player = controller ?: return
@@ -124,7 +149,28 @@ fun App() {
         player.play()
     }
 
+    fun queue(track: Track, next: Boolean) {
+        val player = controller ?: return
+        if (player.mediaItemCount == 0) {
+            play(listOf(track), 0)
+            return
+        }
+        val at = if (next) player.currentMediaItemIndex + 1 else player.mediaItemCount
+        player.addMediaItem(at, track.toMediaItem())
+        val message = if (next) "Urmează: ${track.title}" else "Adăugată la coadă: ${track.title}"
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    val actions = SongActions(
+        playNext = { queue(it, next = true) },
+        enqueue = { queue(it, next = false) },
+        addToPlaylist = { addingTrack = it.uri },
+        toggleFavorite = { userData.toggleFavorite(it.uri) },
+        isFavorite = { it.uri in userData.favorites },
+    )
+
     fun playAll(list: List<Track>) {
+        if (list.isEmpty()) return
         controller?.shuffleModeEnabled = false
         play(list, 0)
     }
@@ -137,6 +183,7 @@ fun App() {
 
     fun back() {
         when {
+            listId != null -> listId = null
             albumKey != null -> albumKey = null
             artistName != null -> artistName = null
             else -> {
@@ -145,12 +192,12 @@ fun App() {
             }
         }
     }
-    BackHandler(enabled = albumKey != null || artistName != null || searching) { back() }
+    BackHandler(enabled = listId != null || albumKey != null || artistName != null || searching) { back() }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                val detail = album?.title ?: artist?.name
+                val detail = openList?.first ?: album?.title ?: artist?.name
                 TopAppBar(
                     navigationIcon = {
                         if (detail != null || searching) {
@@ -173,15 +220,27 @@ fun App() {
                         OverflowMenu(
                             onAddFolder = { pickFolder.launch(null) },
                             onRescan = { refresh++ },
+                            onSettings = {
+                                focusManager.clearFocus()
+                                showSettings = true
+                            },
+                            onDeleteList = playlist?.let {
+                                {
+                                    userData.deletePlaylist(it.id)
+                                    listId = null
+                                }
+                            },
                         )
                     },
                 )
             },
             bottomBar = {
                 if (controller != null && now.uri != null) {
-                    MiniPlayer(now, controller) {
-                        focusManager.clearFocus()
-                        showPlayer = true
+                    CoverTheme(now.uri) {
+                        MiniPlayer(now, controller, settings.miniPlayer) {
+                            focusManager.clearFocus()
+                            showPlayer = true
+                        }
                     }
                 }
             },
@@ -193,11 +252,15 @@ fun App() {
                         onAllow = { askPermission.launch(permission) },
                         onAddFolder = { pickFolder.launch(null) },
                     )
+                    openList != null -> CollectionScreen(
+                        openList.first, "Listă", openList.second, now.uri, ::play, ::playAll, ::shuffle, actions,
+                        onRemove = playlist?.let { p -> { track: Track -> userData.removeFromPlaylist(p.id, track.uri) } },
+                    )
                     album != null -> CollectionScreen(
-                        album.title, album.artist, album.tracks, now.uri, ::play, ::playAll, ::shuffle,
+                        album.title, album.artist, album.tracks, now.uri, ::play, ::playAll, ::shuffle, actions,
                     )
                     artist != null -> CollectionScreen(
-                        artist.name, "Artist", artist.tracks, now.uri, ::play, ::playAll, ::shuffle,
+                        artist.name, "Artist", artist.tracks, now.uri, ::play, ::playAll, ::shuffle, actions,
                     )
                     else -> LibraryTabs(
                         tab = tab,
@@ -210,9 +273,20 @@ fun App() {
                         onShuffle = ::shuffle,
                         onAlbum = { albumKey = it.key },
                         onArtist = { artistName = it.name },
+                        actions = actions,
+                        sort = sort,
+                        onSort = { sort = it },
+                        favoriteCount = favoriteTracks.size,
+                        playlists = userData.playlists,
+                        onList = { listId = it },
+                        onNewList = { creatingList = true },
                     )
                 }
             }
+        }
+
+        if (showSettings) {
+            SettingsScreen(settings) { showSettings = false }
         }
 
         AnimatedVisibility(
@@ -220,9 +294,83 @@ fun App() {
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            if (controller != null) NowPlayingScreen(now, controller) { showPlayer = false }
+            if (controller != null) {
+                CoverTheme(now.uri) {
+                    NowPlayingScreen(
+                        now = now,
+                        player = controller,
+                        favorite = now.uri in userData.favorites,
+                        onFavorite = { now.uri?.let(userData::toggleFavorite) },
+                        onAddToPlaylist = { addingTrack = now.uri },
+                        onClose = { showPlayer = false },
+                    )
+                }
+            }
         }
     }
+
+    addingTrack?.let { uri ->
+        PlaylistDialog(
+            title = "Adaugă în listă",
+            playlists = userData.playlists,
+            onPick = {
+                userData.addToPlaylist(it.id, uri)
+                addingTrack = null
+                Toast.makeText(context, "Adăugată în ${it.name}", Toast.LENGTH_SHORT).show()
+            },
+            onCreate = {
+                userData.createPlaylist(it, listOf(uri))
+                addingTrack = null
+            },
+            onDismiss = { addingTrack = null },
+        )
+    }
+    if (creatingList) {
+        PlaylistDialog(
+            title = "Listă nouă",
+            playlists = emptyList(),
+            onPick = {},
+            onCreate = {
+                userData.createPlaylist(it, emptyList())
+                creatingList = false
+            },
+            onDismiss = { creatingList = false },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistDialog(
+    title: String,
+    playlists: List<Playlist>,
+    onPick: (Playlist) -> Unit,
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                playlists.forEach { playlist ->
+                    TextButton(onClick = { onPick(playlist) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(playlist.name)
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Numele listei noi") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Creează") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Renunță") } },
+    )
 }
 
 @Composable
@@ -245,11 +393,25 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 }
 
 @Composable
-private fun OverflowMenu(onAddFolder: () -> Unit, onRescan: () -> Unit) {
+private fun OverflowMenu(
+    onAddFolder: () -> Unit,
+    onRescan: () -> Unit,
+    onSettings: () -> Unit,
+    onDeleteList: (() -> Unit)?,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Meniu") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onDeleteList != null) {
+                DropdownMenuItem(
+                    text = { Text("Șterge lista") },
+                    onClick = {
+                        open = false
+                        onDeleteList()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Adaugă folder") },
                 onClick = {
@@ -262,6 +424,13 @@ private fun OverflowMenu(onAddFolder: () -> Unit, onRescan: () -> Unit) {
                 onClick = {
                     open = false
                     onRescan()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Setări") },
+                onClick = {
+                    open = false
+                    onSettings()
                 },
             )
         }

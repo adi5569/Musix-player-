@@ -1,6 +1,27 @@
 package ro.adi.nota
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import androidx.media3.common.MediaItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,7 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +71,14 @@ import androidx.media3.common.Player
 
 /** Ecranul de redare, cu coada afișabilă peste copertă. */
 @Composable
-fun NowPlayingScreen(now: NowPlayingState, player: Player, onClose: () -> Unit) {
+fun NowPlayingScreen(
+    now: NowPlayingState,
+    player: Player,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onClose: () -> Unit,
+) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (showQueue) showQueue = false else onClose() }
 
@@ -59,6 +86,7 @@ fun NowPlayingScreen(now: NowPlayingState, player: Player, onClose: () -> Unit) 
         Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Închide") }
+                Spacer(Modifier.size(48.dp))
                 Text(
                     if (showQueue) "Coada de redare" else "Se redă",
                     style = MaterialTheme.typography.titleMedium,
@@ -68,6 +96,7 @@ fun NowPlayingScreen(now: NowPlayingState, player: Player, onClose: () -> Unit) 
                 IconToggleButton(checked = showQueue, onCheckedChange = { showQueue = it }) {
                     Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Coada de redare")
                 }
+                PlayerMenu(onAddToPlaylist)
             }
             if (showQueue) {
                 QueueList(now, player, Modifier.weight(1f).fillMaxWidth())
@@ -83,19 +112,30 @@ fun NowPlayingScreen(now: NowPlayingState, player: Player, onClose: () -> Unit) 
                         shape = MaterialTheme.shapes.extraLarge,
                     )
                 }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    Text(
-                        now.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        listOf(now.artist, now.album).filter { it.isNotBlank() }.joinToString(" • "),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            now.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            listOf(now.artist, now.album).filter { it.isNotBlank() }.joinToString(" • "),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
+                        Icon(
+                            if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            "Favorită",
+                        )
+                    }
                 }
             }
             Controls(now, player)
@@ -104,29 +144,131 @@ fun NowPlayingScreen(now: NowPlayingState, player: Player, onClose: () -> Unit) 
 }
 
 @Composable
+private fun PlayerMenu(onAddToPlaylist: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Opțiuni de redare") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Adaugă în listă") },
+                onClick = {
+                    open = false
+                    onAddToPlaylist()
+                },
+            )
+            HorizontalDivider()
+            listOf(15, 30, 45, 60).forEach { minutes ->
+                DropdownMenuItem(
+                    text = { Text("Oprire în $minutes min") },
+                    onClick = {
+                        open = false
+                        SleepTimer.start(minutes)
+                    },
+                )
+            }
+            if (SleepTimer.endsAt > 0) {
+                DropdownMenuItem(
+                    text = { Text("Anulează temporizatorul") },
+                    onClick = {
+                        open = false
+                        SleepTimer.cancel()
+                    },
+                )
+            }
+        }
+    }
+}
+
+private data class QueueEntry(val key: String, val item: MediaItem)
+
+@Composable
 private fun QueueList(now: NowPlayingState, player: Player, modifier: Modifier) {
-    val items = remember(now.queueVersion) { List(player.mediaItemCount) { player.getMediaItemAt(it) } }
+    val entries = remember(now.queueVersion) {
+        val copies = HashMap<String, Int>()
+        List(player.mediaItemCount) { player.getMediaItemAt(it) }.map { item ->
+            val copy = (copies[item.mediaId] ?: 0) + 1
+            copies[item.mediaId] = copy
+            QueueEntry("$copy#${item.mediaId}", item)
+        }
+    }
+    // Ordinea afișată; player-ul este mutat o singură dată, când se termină tragerea.
+    val order = remember(entries) { entries.toMutableStateList() }
+    var draggedKey by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val rowHeight = with(LocalDensity.current) { 72.dp.toPx() }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (now.index - 2).coerceAtLeast(0))
+
     LazyColumn(modifier, state = listState) {
-        items(items.size) { i ->
-            val item = items[i]
-            val current = i == now.index
+        itemsIndexed(order, key = { _, entry -> entry.key }) { i, entry ->
+            val current = entries.indexOf(entry) == now.index
+            val dragged = draggedKey == entry.key
+            val title = entry.item.mediaMetadata.title?.toString().orEmpty()
             ListItem(
                 headlineContent = {
                     Text(
-                        item.mediaMetadata.title?.toString().orEmpty(),
+                        title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified,
                     )
                 },
-                supportingContent = { Text(item.mediaMetadata.artist?.toString().orEmpty(), maxLines = 1) },
-                leadingContent = { Artwork(item.mediaId, Modifier.size(44.dp)) },
-                trailingContent = { if (current) Icon(Icons.Rounded.GraphicEq, "Se redă acum") },
-                modifier = Modifier.clickable {
-                    player.seekToDefaultPosition(i)
-                    player.play()
+                supportingContent = { Text(entry.item.mediaMetadata.artist?.toString().orEmpty(), maxLines = 1) },
+                leadingContent = { Artwork(entry.item.mediaId, Modifier.size(44.dp)) },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (current) Icon(Icons.Rounded.GraphicEq, "Se redă acum")
+                        IconButton(onClick = { player.removeMediaItem(i) }) {
+                            Icon(Icons.Rounded.Close, "Scoate: $title")
+                        }
+                        Box(
+                            Modifier.size(48.dp).pointerInput(entry.key, entries) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        draggedKey = entry.key
+                                        offset = 0f
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        offset += amount.y
+                                        var at = order.indexOf(entry)
+                                        while (offset > rowHeight / 2 && at < order.lastIndex) {
+                                            order.add(at + 1, order.removeAt(at))
+                                            at++
+                                            offset -= rowHeight
+                                        }
+                                        while (offset < -rowHeight / 2 && at > 0) {
+                                            order.add(at - 1, order.removeAt(at))
+                                            at--
+                                            offset += rowHeight
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val from = entries.indexOf(entry)
+                                        val to = order.indexOf(entry)
+                                        draggedKey = null
+                                        offset = 0f
+                                        if (from != to) player.moveMediaItem(from, to)
+                                    },
+                                    onDragCancel = {
+                                        draggedKey = null
+                                        offset = 0f
+                                    },
+                                )
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.DragHandle, "Mută: $title")
+                        }
+                    }
                 },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .zIndex(if (dragged) 1f else 0f)
+                    .graphicsLayer { translationY = if (draggedKey == entry.key) offset else 0f }
+                    .clickable {
+                        player.seekToDefaultPosition(i)
+                        player.play()
+                    },
             )
         }
     }
@@ -140,15 +282,26 @@ private fun Controls(now: NowPlayingState, player: Player) {
     val shown = (drag ?: position.value.toFloat()).coerceIn(0f, max)
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Slider(
+        // Se redesenează odată cu poziția, deci minutele rămase sunt la zi.
+        if (SleepTimer.endsAt > 0) {
+            Text(
+                "Oprire automată în ${SleepTimer.minutesLeft()} min",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+        SeekBar(
+            style = Settings.get(LocalContext.current).seekBar,
             value = shown,
-            onValueChange = { drag = it },
-            onValueChangeFinished = {
+            max = max,
+            playing = now.playing,
+            enabled = now.duration > 0,
+            onChange = { drag = it },
+            onFinished = {
                 drag?.let { player.seekTo(it.toLong()) }
                 drag = null
             },
-            valueRange = 0f..max,
-            enabled = now.duration > 0,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(shown.toLong()), style = MaterialTheme.typography.labelMedium)

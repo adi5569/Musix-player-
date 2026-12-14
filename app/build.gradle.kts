@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Cheia fixă face ca actualizările să se instaleze peste versiunea veche.
+// Fișierul vine din secretele GitHub; în lipsa lui se folosește cheia temporară de debug.
+val keystore = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.isFile }
+
 android {
     namespace = "ro.adi.nota"
     compileSdk = 36
@@ -12,10 +16,21 @@ android {
         applicationId = "ro.adi.nota"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.0"
+        versionCode = 4
+        versionName = "2.1"
         // Telefoane moderne. Pentru emulator x86_64 sau telefoane vechi, adaugă ABI-ul aici.
         ndk { abiFilters += "arm64-v8a" }
+    }
+
+    if (keystore != null) {
+        val fixed = signingConfigs.create("fixed") {
+            storeFile = keystore
+            storeType = "pkcs12"
+            storePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty().trim()
+            keyAlias = "musix"
+            keyPassword = storePassword
+        }
+        buildTypes.getByName("debug").signingConfig = fixed
     }
 
     buildFeatures { compose = true }

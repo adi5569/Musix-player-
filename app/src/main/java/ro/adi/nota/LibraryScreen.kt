@@ -4,6 +4,7 @@ package ro.adi.nota
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,9 +21,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -32,13 +42,27 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private val TABS = listOf("Albume", "Artiști", "Melodii")
+private val TABS = listOf("Albume", "Artiști", "Melodii", "Liste")
+const val FAVORITES_ID = -1L
+
+/** Acțiunile din meniul unei melodii. */
+class SongActions(
+    val playNext: (Track) -> Unit,
+    val enqueue: (Track) -> Unit,
+    val addToPlaylist: (Track) -> Unit,
+    val toggleFavorite: (Track) -> Unit,
+    val isFavorite: (Track) -> Boolean,
+)
 
 @Composable
 fun LibraryTabs(
@@ -52,6 +76,13 @@ fun LibraryTabs(
     onShuffle: (List<Track>) -> Unit,
     onAlbum: (Album) -> Unit,
     onArtist: (Artist) -> Unit,
+    actions: SongActions,
+    sort: SongSort,
+    onSort: (SongSort) -> Unit,
+    favoriteCount: Int,
+    playlists: List<Playlist>,
+    onList: (Long) -> Unit,
+    onNewList: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tab) {
@@ -62,17 +93,78 @@ fun LibraryTabs(
         when (tab) {
             0 -> AlbumGrid(albums, onAlbum)
             1 -> ArtistList(artists, onArtist)
-            else -> SongList(tracks, currentUri, onPlay) {
-                if (tracks.isNotEmpty()) {
-                    FilledTonalButton(
-                        onClick = { onShuffle(tracks) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Icon(Icons.Rounded.Shuffle, null)
-                        Text("  Amestecă tot")
+            2 -> {
+                val sorted = remember(tracks, sort) { tracks.sortedFor(sort) }
+                SongList(sorted, currentUri, onPlay, actions) {
+                    if (sorted.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilledTonalButton(onClick = { onShuffle(sorted) }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Rounded.Shuffle, null)
+                                Text("  Amestecă tot")
+                            }
+                            SortMenu(sort, onSort)
+                        }
                     }
                 }
             }
+            else -> Playlists(favoriteCount, playlists, onList, onNewList)
+        }
+    }
+}
+
+@Composable
+private fun SortMenu(sort: SongSort, onSort: (SongSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sortează") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SongSort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    trailingIcon = { if (option == sort) Icon(Icons.Rounded.Check, null) },
+                    onClick = {
+                        open = false
+                        onSort(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Playlists(
+    favoriteCount: Int,
+    playlists: List<Playlist>,
+    onList: (Long) -> Unit,
+    onNewList: () -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            ListItem(
+                headlineContent = { Text("Favorite") },
+                supportingContent = { Text(songCount(favoriteCount)) },
+                leadingContent = { Icon(Icons.Rounded.Favorite, null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable { onList(FAVORITES_ID) },
+            )
+        }
+        items(playlists, key = { it.id }) { playlist ->
+            ListItem(
+                headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(songCount(playlist.uris.size)) },
+                leadingContent = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) },
+                modifier = Modifier.clickable { onList(playlist.id) },
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = { Text("Listă nouă") },
+                leadingContent = { Icon(Icons.Rounded.Add, null) },
+                modifier = Modifier.clickable(onClick = onNewList),
+            )
         }
     }
 }
@@ -137,8 +229,10 @@ fun CollectionScreen(
     onPlay: (List<Track>, Int) -> Unit,
     onPlayAll: (List<Track>) -> Unit,
     onShuffle: (List<Track>) -> Unit,
+    actions: SongActions,
+    onRemove: ((Track) -> Unit)? = null,
 ) {
-    SongList(tracks, currentUri, onPlay) {
+    SongList(tracks, currentUri, onPlay, actions, onRemove) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(
                 tracks.firstOrNull()?.uri,
@@ -167,6 +261,8 @@ private fun SongList(
     tracks: List<Track>,
     currentUri: String?,
     onPlay: (List<Track>, Int) -> Unit,
+    actions: SongActions,
+    onRemove: ((Track) -> Unit)? = null,
     header: @Composable () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize()) {
@@ -190,9 +286,38 @@ private fun SongList(
                     )
                 },
                 leadingContent = { Artwork(track.uri, Modifier.size(48.dp)) },
-                trailingContent = { if (track.durationMs > 0) Text(formatTime(track.durationMs)) },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (track.durationMs > 0) Text(formatTime(track.durationMs))
+                        SongMenu(track, actions, onRemove)
+                    }
+                },
                 modifier = Modifier.clickable { onPlay(tracks, i) },
             )
+        }
+    }
+}
+
+@Composable
+private fun SongMenu(track: Track, actions: SongActions, onRemove: ((Track) -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    fun pick(action: (Track) -> Unit) {
+        open = false
+        action(track)
+    }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Opțiuni: ${track.title}") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Redă următoarea") }, onClick = { pick(actions.playNext) })
+            DropdownMenuItem(text = { Text("Adaugă la coadă") }, onClick = { pick(actions.enqueue) })
+            DropdownMenuItem(text = { Text("Adaugă în listă") }, onClick = { pick(actions.addToPlaylist) })
+            DropdownMenuItem(
+                text = { Text(if (actions.isFavorite(track)) "Scoate de la favorite" else "Adaugă la favorite") },
+                onClick = { pick(actions.toggleFavorite) },
+            )
+            if (onRemove != null) {
+                DropdownMenuItem(text = { Text("Scoate din listă") }, onClick = { pick(onRemove) })
+            }
         }
     }
 }

@@ -34,6 +34,7 @@ jobs:
 
           # VLC 3.7.6 requires compileSdk 36; AGP 8.10.1 supports it.
           sed -i 's/version "8.7.3"/version "8.10.1"/' "$PROJECT_DIR/build.gradle.kts"
+          sed -i 's/version "2.0.21"/version "2.2.10"/g' "$PROJECT_DIR/build.gradle.kts"
           sed -i 's/compileSdk = 35/compileSdk = 36/' "$PROJECT_DIR/app/build.gradle.kts"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"

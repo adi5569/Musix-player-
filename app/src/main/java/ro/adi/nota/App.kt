@@ -70,7 +70,7 @@ fun App() {
     val prefs = remember { context.getSharedPreferences("nota", Context.MODE_PRIVATE) }
     var folders by remember { mutableStateOf(prefs.getStringSet("folders", emptySet()).orEmpty().toSet()) }
     var refresh by remember { mutableIntStateOf(0) }
-    var tracks by remember { mutableStateOf(emptyList<Track>()) }
+    var localTracks by remember { mutableStateOf(emptyList<Track>()) }
     var loading by remember { mutableStateOf(true) }
 
     // Navigare
@@ -114,9 +114,20 @@ fun App() {
     LaunchedEffect(folders, refresh) {
         loading = true
         ArtCache.missing.clear()
-        tracks = withContext(Dispatchers.IO) { scanLibrary(context, folders) }
+        localTracks = withContext(Dispatchers.IO) { scanLibrary(context, folders) }
         loading = false
     }
+
+    val source = settings.source
+    val remote = rememberRemoteTracks(context, source != LibrarySource.LOCAL, refresh)
+    val tracks = remember(localTracks, remote.tracks, source) {
+        when (source) {
+            LibrarySource.LOCAL -> localTracks
+            LibrarySource.SERVER -> mergeTracks(remote.tracks)
+            LibrarySource.COMBINED -> mergeTracks(localTracks + remote.tracks)
+        }
+    }
+    val busy = (loading && source != LibrarySource.SERVER) || remote.syncing
 
     // Durata 0 înseamnă necunoscută (fișiere din folderele adăugate), deci acelea rămân.
     val shownTracks = remember(tracks, settings.hideShort) {
@@ -246,9 +257,12 @@ fun App() {
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when {
-                    !loading && tracks.isEmpty() -> EmptyLibrary(
+                    !busy && tracks.isEmpty() && source == LibrarySource.SERVER -> EmptyServer {
+                        showSettings = true
+                    }
+                    !busy && tracks.isEmpty() -> EmptyLibrary(
                         onAllow = { askPermission.launch(permission) },
                         onAddFolder = { pickFolder.launch(null) },
                     )
@@ -434,6 +448,18 @@ private fun OverflowMenu(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun EmptyServer(onSettings: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("Nicio melodie de pe server", textAlign = TextAlign.Center)
+        Button(onClick = onSettings, modifier = Modifier.padding(top = 16.dp)) { Text("Configurează serverul") }
     }
 }
 

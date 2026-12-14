@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import java.io.File
+import java.security.MessageDigest
 import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,6 +82,8 @@ fun Artwork(
 }
 
 fun loadArt(context: Context, uri: String, sizePx: Int): Bitmap? {
+    if (isRemoteUri(uri)) return loadRemoteArt(context, uri, sizePx)
+
     val embedded = runCatching {
         val retriever = MediaMetadataRetriever()
         try {
@@ -98,6 +102,27 @@ fun loadArt(context: Context, uri: String, sizePx: Int): Bitmap? {
         }.getOrNull()
     }
     return null
+}
+
+/** Coperțile de pe server se păstrează pe telefon; un fișier gol înseamnă „nu are copertă”. */
+private fun loadRemoteArt(context: Context, uri: String, sizePx: Int): Bitmap? {
+    val name = MessageDigest.getInstance("SHA-1").digest("$uri@$sizePx".toByteArray())
+        .joinToString("") { "%02x".format(it) }
+    val saved = File(File(context.cacheDir, "art").apply { mkdirs() }, name)
+    if (saved.exists()) return BitmapFactory.decodeFile(saved.path)
+    return runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, Uri.parse(uri))
+            val image = retriever.embeddedPicture?.let { decode(it, sizePx) }
+            val temp = File.createTempFile("art", null, saved.parentFile)
+            if (image != null) temp.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            temp.renameTo(saved)
+            image
+        } finally {
+            retriever.release()
+        }
+    }.getOrNull()
 }
 
 private fun decode(bytes: ByteArray, sizePx: Int): Bitmap? {

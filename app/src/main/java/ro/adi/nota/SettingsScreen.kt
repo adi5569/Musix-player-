@@ -60,6 +60,10 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())
                     .navigationBarsPadding().padding(bottom = 24.dp)
             ) {
+                Section("Sursa muzicii")
+                Choice("Afișează", LibrarySource.entries, settings.source, { it.label }) { settings.source = it }
+                ServerSection()
+
                 Section("Aspect")
                 Choice("Temă", ThemeMode.entries, settings.theme, { it.label }) { settings.theme = it }
                 Toggle("Negru pur", "Fundal complet negru în tema întunecată", settings.pureBlack) {

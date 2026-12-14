@@ -22,12 +22,15 @@ enum class NotificationButtons(val label: String) {
     MODES("Amestecare și repetare"), FAVORITE("Favorită și închidere"), NONE("Niciunul")
 }
 
+enum class LibrarySource(val label: String) { LOCAL("Local"), SERVER("Server"), COMBINED("Combinat") }
+
 enum class StartTab(val label: String) { ALBUMS("Albume"), ARTISTS("Artiști"), SONGS("Melodii"), LISTS("Liste") }
 
 /** Setările aplicației. O singură instanță, folosită și de ecran, și de serviciul de redare. */
 class Settings private constructor(context: Context) {
     private val prefs = context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
 
+    var source by choice("source", LibrarySource.COMBINED)
     var theme by choice("theme", ThemeMode.SYSTEM)
     var pureBlack by flag("pureBlack", false)
     var dynamicColor by flag("dynamicColor", true)

@@ -1,6 +1,9 @@
-## Ce e nou în 2.1.1
-- Aplicația este semnată cu o cheie fixă: de acum, actualizările se instalează peste versiunea veche
+## Ce e nou în 2.2
+- Muzică de pe server: **FTP**, **SMB** (SMB2/3) și **WebDAV**, pe lângă fișierele de pe telefon
+- În Setări: comutatorul **Local / Server / Combinat** și administrarea serverelor, cu test de conexiune
+- Titlul, artistul, albumul și coperta sunt citite din fișierele de pe server
+- Parolele sunt salvate criptat, doar pe telefon
 
-Funcțiile sunt aceleași ca în 2.1.
+FTP și WebDAV prin `http://` trimit parola necriptată: folosește-le doar în rețeaua ta.
 
-Android 8+ (arm64). Dacă ai 2.1 sau mai veche, dezinstaleaz-o o ultimă dată.
+Android 8+ (arm64). Se instalează direct peste 2.1.1.

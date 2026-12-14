@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -31,8 +31,18 @@ jobs:
             find project -maxdepth 4 -type f | head -100
             exit 1
           fi
+
+          # VLC 3.7.6 requires compileSdk 36; AGP 8.10.1 supports it.
+          sed -i 's/version "8.7.3"/version "8.10.1"/' "$PROJECT_DIR/build.gradle.kts"
+          sed -i 's/compileSdk = 35/compileSdk = 36/' "$PROJECT_DIR/app/build.gradle.kts"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project found at: $PROJECT_DIR"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
 
       - name: Build debug APK
         run: |

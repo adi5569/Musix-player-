@@ -49,6 +49,52 @@ def session(tag):
     states = re.findall(r'state=PlaybackState \{state=([A-Z_]*\(?\d+\)?), position=(\d+)', out)
     print('@@SESSION', tag, states, flush=True)
 
+
+def find(label):
+    found = []
+    for n in nodes():
+        if label in (n.get('text'), n.get('content-desc')):
+            x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+            found.append(((x1 + x2) // 2, (y1 + y2) // 2, x1, x2))
+    return sorted(found, key=lambda p: p[1])
+
+def go(label, lowest=False, wait=2):
+    """Atinge un element din ecranul de setări, derulând dacă e nevoie."""
+    for direction in ('none', 'up', 'up', 'up', 'down', 'down', 'down', 'down'):
+        if direction == 'up':
+            adb('shell', 'input', 'swipe', '540', '1700', '540', '1100', '600'); time.sleep(2)
+        if direction == 'down':
+            adb('shell', 'input', 'swipe', '540', '900', '540', '1500', '600'); time.sleep(2)
+        found = [p for p in find(label) if 250 < p[1] < 2250]
+        if found:
+            x, y = found[-1 if lowest else 0][:2]
+            adb('shell', 'input', 'tap', str(x), str(y)); time.sleep(wait)
+            print('@@TAP', label, flush=True)
+            return
+    print('@@MISSING', label, flush=True)
+
+def settings():
+    tap('Meniu'); tap('Setări')
+
+def back():
+    tap('Înapoi')
+
+def actions(tag):
+    out = adb('shell', 'dumpsys', 'media_session').decode(errors='ignore')
+    print('@@ACTIONS', tag, re.findall(r"Action:mName='([^,]+),", out), flush=True)
+
+def shade(name, tag=None):
+    adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(5)
+    shot(name)
+    actions(name)
+
+def collapse():
+    adb('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(3)
+
+def clock(tag):
+    seen = [n.get('text') for n in nodes() if re.fullmatch(r'\d+:\d\d', n.get('text') or '')]
+    print('@@TEXT', tag, seen, flush=True)
+
 adb('logcat', '-c')
 adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
 time.sleep(30)  # let the freshly booted emulator settle
@@ -59,58 +105,66 @@ for _ in range(3):
     if any(n.get('text') == 'Wait' for n in nodes()):
         tap('Wait')
 texts('start')
+tap('Melodii'); texts('melodii')
+tap('Unda 1', wait=6); session('play'); shot('01-pastila')
 
-def place(label, lowest=False):
-    found = []
-    for n in nodes():
-        if label in (n.get('text'), n.get('content-desc')):
-            x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
-            found.append(((x1 + x2) // 2, (y1 + y2) // 2))
-    if not found:
-        return None
-    return sorted(found, key=lambda p: p[1])[-1 if lowest else 0]
+# Ecranul de setări
+settings(); shot('02-setari'); texts('setari-sus')
+adb('shell', 'input', 'swipe', '540', '2000', '540', '500', '600'); time.sleep(3)
+shot('03-setari-jos'); texts('setari-jos')
 
-def order(tag):
-    rows = []
-    for n in nodes():
-        if re.fullmatch(r'(Unda|Val) \d', n.get('text') or ''):
-            rows.append((int(re.findall(r'\d+', n.get('bounds'))[1]), n.get('text')))
-    print('@@TEXT', tag, ' > '.join(t for _, t in sorted(rows)), flush=True)
-
-tap('Melodii'); shot('01-melodii')
-tap('Opțiuni: Unda 2'); shot('02-meniu'); tap('Adaugă la favorite')
-tap('Unda 1', wait=5); session('play')
-tap('Opțiuni: Val 2'); tap('Redă următoarea')
-tap('Opțiuni: Val 1'); tap('Adaugă la coadă')
-key(127)
-tap('Unda 1', lowest=True); shot('03-redare'); texts('redare')
-tap('Favorită'); shot('04-favorita')
-tap('Coada de redare'); order('coada-initiala'); shot('05-coada')
-tap('Scoate: Unda 2'); order('dupa-stergere')
-p = place('Mută: Unda 3')
-if p:
-    adb('shell', 'input', 'swipe', str(p[0]), str(p[1]), str(p[0]), str(p[1] - 400), '1200'); time.sleep(3)
-    print('@@TAP drag Unda 3', flush=True)
+# Bara de progres ondulată: captură în redare, apoi pe pauză, atingere la mijloc
+go('Ondulată'); back()
+tap('Unda 1', lowest=True)
+key(126); time.sleep(3); shot('04-ondulata'); session('wavy'); key(127); time.sleep(2); shot('05-ondulata-pauza')
+bar = find('Poziția în melodie')
+if bar:
+    x, y, x1, x2 = bar[0]
+    adb('shell', 'input', 'tap', str(x), str(y)); time.sleep(3); clock('dupa-atingere-la-mijloc')
+    adb('shell', 'input', 'swipe', str(x), str(y), str(x1 + (x2 - x1) // 4), str(y), '800'); time.sleep(3); clock('dupa-tragere-la-sfert')
 else:
-    print('@@MISSING handle', flush=True)
-order('dupa-tragere'); shot('06-coada-editata')
-tap('Următoarea'); session('next'); key(127); texts('dupa-next')
-tap('Scoate: Val 2', wait=4); session('removed-current'); key(127); texts('dupa-stergerea-curentei')
-tap('Coada de redare')
-tap('Opțiuni de redare'); shot('07-temporizator'); tap('Oprire în 15 min'); shot('08-temporizator-activ'); texts('temporizator')
-tap('Închide'); shot('08b-mini-player')
-tap('Liste'); tap('Listă nouă'); adb('shell', 'input', 'text', 'Drum'); time.sleep(2); tap('Creează')
-tap('Melodii'); tap('Opțiuni: Val 1'); tap('Adaugă în listă'); shot('09-adauga-in-lista'); tap('Drum')
-tap('Liste'); shot('10-liste'); texts('liste')
-tap('Drum'); shot('11-lista-drum'); texts('lista-drum'); key(4)
-tap('Favorite'); order('favorite'); key(4)
-tap('Melodii'); order('sortare-titlu'); tap('Sortează'); shot('11b-sortare'); tap('Artist'); order('sortare-artist')
-# Listele rămân după repornirea aplicației.
-adb('shell', 'am', 'force-stop', 'ro.adi.nota'); time.sleep(2)
-adb('shell', 'cmd', 'uimode', 'night', 'yes')
-adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity'); time.sleep(10)
-tap('Liste'); texts('dupa-repornire')
-tap('Melodii'); tap('Val 1', wait=5); key(127); tap('Val 1', lowest=True); shot('12-redare-intunecat')
+    print('@@MISSING bara', flush=True)
+tap('Închide')
+settings(); go('Subțire'); back()
+tap('Unda 1', lowest=True); shot('06-subtire')
+tap('Închide')
+settings(); go('Standard'); back()
+
+# Notificare: butoanele
+key(126); time.sleep(3)
+shade('07-notif-coperta')
+tap('Amestecare: oprită'); tap('Repetare: oprită'); shot('08-notif-butoane-apasate'); actions('dupa-apasare'); collapse()
+# Stilurile de imagine
+for chip, name in (('Estompată', '09-notif-estompata'), ('Gradient', '10-notif-gradient'), ('Fără imagine', '11-notif-fara')):
+    settings(); go(chip); back(); shade(name); collapse()
+settings(); go('Copertă'); go('Favorită și închidere'); back()
+shade('12-notif-favorita')
+tap('Adaugă la favorite'); shot('13-notif-favorita-apasata'); actions('dupa-favorita'); collapse()
+tap('Liste'); texts('liste-dupa-favorita-din-notificare')
+settings(); go('Niciunul'); back(); shade('14-notif-simpla'); collapse()
+settings(); go('Amestecare și repetare'); back()
+
+# Aspect: întunecat cu negru pur, bara clasică, fără culori din copertă
+settings(); go('Întunecată'); go('Negru pur'); shot('15-setari-negru'); back()
+tap('Melodii'); shot('16-pastila-negru')
+tap('Unda 1', lowest=True); shot('17-redare-negru'); tap('Închide')
+settings(); go('Bară'); go('Sistem'); go('Negru pur'); go('Culori din copertă'); back()
+shot('18-bara-clasica')
+tap('Unda 1', lowest=True); shot('19-fara-culori-coperta'); tap('Închide')
+
+# Bibliotecă: sunetele scurte ascunse, fila de pornire, păstrarea setărilor
+settings(); go('Culori din copertă'); go('Pastilă'); go('Ascunde sunetele scurte'); go('Liste', lowest=True); back()
+tap('Melodii'); texts('melodii-fara-scurte')
+adb('shell', 'am', 'force-stop', 'ro.adi.nota'); time.sleep(3)
+adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity'); time.sleep(12)
+texts('dupa-repornire'); shot('20-pornire-pe-liste')
+
+# Butonul „Închide” din notificare
+tap('Melodii'); tap('Unda 2', wait=6)
+settings(); go('Favorită și închidere'); back()
+shade('21-notif-inainte-de-inchidere')
+tap('Închide', wait=5); shot('22-notif-dupa-inchidere'); actions('dupa-inchidere'); session('inchis'); collapse()
+texts('aplicatie-dupa-inchidere')
 
 log = adb('logcat', '-d').decode(errors='ignore').splitlines()
 crash = [i for i, l in enumerate(log) if 'FATAL EXCEPTION' in l]

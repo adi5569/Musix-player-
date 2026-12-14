@@ -1,0 +1,45 @@
+name: Build Nota APK
+
+on:
+  push:
+    branches: [ "ci/apk-build" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Extract Android project
+        run: |
+          mkdir -p project
+          unzip -q nota.zip -d project
+          echo "Gradle project files:"
+          find project -name settings.gradle.kts -o -name build.gradle.kts
+
+      - name: Build debug APK
+        working-directory: project
+        run: |
+          PROJECT_DIR="$(find . -name settings.gradle.kts -printf '%h\n' | head -n 1)"
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nota-debug-apk
+          path: project/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

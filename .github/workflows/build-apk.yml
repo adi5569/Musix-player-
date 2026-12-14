@@ -20,19 +20,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
 
       - name: Extract Android project
         run: |
           mkdir -p project
           unzip -q nota.zip -d project
-          echo "Gradle project files:"
-          find project -name settings.gradle.kts -o -name build.gradle.kts
+          PROJECT_DIR="$(find project -name settings.gradle.kts -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Could not find settings.gradle.kts inside nota.zip"
+            find project -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project found at: $PROJECT_DIR"
 
       - name: Build debug APK
-        working-directory: project
         run: |
-          PROJECT_DIR="$(find . -name settings.gradle.kts -printf '%h\n' | head -n 1)"
           cd "$PROJECT_DIR"
           gradle --no-daemon assembleDebug
 
@@ -40,6 +43,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nota-debug-apk
-          path: project/**/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

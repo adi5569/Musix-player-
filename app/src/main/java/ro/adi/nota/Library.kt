@@ -73,7 +73,7 @@ fun artistsOf(tracks: List<Track>): List<Artist> = tracks
     }
     .sortedBy { it.name.lowercase() }
 
-private val AUDIO_EXTENSIONS = setOf(
+val AUDIO_EXTENSIONS = setOf(
     "mp3", "mp2", "mpga", "aac", "m4a", "m4b", "alac", "flac", "wav", "wave", "w64",
     "aif", "aiff", "aifc", "caf", "ogg", "oga", "opus", "spx", "wma", "asf", "ape", "wv",
     "mpc", "tta", "tak", "shn", "dsf", "dff", "ac3", "eac3", "dts", "thd", "mka", "weba",
@@ -86,10 +86,13 @@ fun scanLibrary(context: Context, folders: Set<String>): List<Track> {
     val picked = folders.flatMap { folder ->
         runCatching { scanFolder(context, Uri.parse(folder)) }.getOrDefault(emptyList())
     }
-    return (indexed + picked)
-        .distinctBy { "${it.fileName.lowercase()}|${it.size}" }
-        .sortedBy { it.title.lowercase() }
+    return mergeTracks(indexed + picked)
 }
+
+/** Același fișier (nume și mărime) apare o singură dată; câștigă primul din listă. */
+fun mergeTracks(tracks: List<Track>): List<Track> = tracks
+    .distinctBy { "${it.fileName.lowercase()}|${it.size}" }
+    .sortedBy { it.title.lowercase() }
 
 private fun scanMediaStore(context: Context): List<Track> {
     val result = mutableListOf<Track>()

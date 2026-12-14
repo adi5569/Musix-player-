@@ -10,6 +10,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -91,6 +92,12 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
 
     private val wakeLock = context.getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nota:playback")
+        .apply { setReferenceCounted(false) }
+
+    // Ține Wi-Fi-ul treaz cât redăm de pe un server, cu ecranul stins.
+    @Suppress("DEPRECATION")
+    private val wifiLock = context.getSystemService(WifiManager::class.java)
+        .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "nota:server")
         .apply { setReferenceCounted(false) }
 
     // Pauză automată când scoți căștile.
@@ -326,6 +333,10 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
             val media = Media(vlc, opened.fileDescriptor)
             val name = item.requestMetadata.extras?.getString("file").orEmpty()
             if (name.substringAfterLast('.').lowercase() in TRACKER_MODULES) media.addOption(":demux=mod")
+            if (isRemoteUri(item.mediaId)) {
+                media.addOption(":file-caching=3000") // rezervă mai mare pentru rețea
+                if (wantPlay) wifiLock.acquire()
+            }
             mp.media = media
             media.release()
             if (wantPlay) mp.play()
@@ -352,6 +363,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
             return
         }
         wakeLock.acquire()
+        if (queue.getOrNull(index)?.let { isRemoteUri(it.mediaId) } == true) wifiLock.acquire()
         if (ended || file == null) load(index) else mp.play()
     }
 
@@ -359,6 +371,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         wantPlay = false
         if (mp.isPlaying) mp.pause()
         if (wakeLock.isHeld) wakeLock.release()
+        if (wifiLock.isHeld) wifiLock.release()
     }
 
     private fun onFocusChange(change: Int) {
@@ -416,7 +429,9 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         val title = queue[i].mediaMetadata.title
         Toast.makeText(context, "Nu pot reda: $title", Toast.LENGTH_SHORT).show()
         failures++
-        if (failures < queue.size && index < queue.lastIndex) {
+        // Dacă serverul a picat, nu trecem prin toată coada: ne oprim după trei încercări.
+        val limit = if (isRemoteUri(queue[i].mediaId)) minOf(queue.size, 3) else queue.size
+        if (failures < limit && index < queue.lastIndex) {
             load(index + 1)
         } else {
             failures = 0

@@ -1,12 +1,9 @@
-## Ce e nou în 2.1
-- Culorile ecranului de redare și ale mini-playerului se iau din copertă
-- Favorite și playlisturi
-- Meniu la fiecare melodie: redă următoarea, adaugă la coadă sau în listă
-- Coadă editabilă: reordonare și ștergere
-- Sortarea melodiilor și temporizator de somn
-- Ecran de setări: temă, culori, fila de pornire, redare și bibliotecă
-- Mini-player tip pastilă (bara clasică rămâne opțiune)
-- Trei stiluri pentru bara de progres
-- Notificare: patru stiluri de imagine și butoane configurabile
+## Ce e nou în 2.2
+- Muzică de pe server: **FTP**, **SMB** (SMB2/3) și **WebDAV**, pe lângă fișierele de pe telefon
+- În Setări: comutatorul **Local / Server / Combinat** și administrarea serverelor, cu test de conexiune
+- Titlul, artistul, albumul și coperta sunt citite din fișierele de pe server
+- Parolele sunt salvate criptat, doar pe telefon
 
-Android 8+ (arm64). Dacă ai instalată o versiune mai veche, dezinstaleaz-o întâi.
+FTP și WebDAV prin `http://` trimit parola necriptată: folosește-le doar în rețeaua ta.
+
+Android 8+ (arm64). Se instalează direct peste 2.1.1.

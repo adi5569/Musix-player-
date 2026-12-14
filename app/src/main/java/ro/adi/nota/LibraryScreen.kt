@@ -322,4 +322,4 @@ private fun SongMenu(track: Track, actions: SongActions, onRemove: ((Track) -> U
     }
 }
 
-private fun songCount(count: Int) = if (count == 1) "1 melodie" else "$count melodii"
+fun songCount(count: Int) = if (count == 1) "1 melodie" else "$count melodii"

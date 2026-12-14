@@ -74,7 +74,9 @@ fun App() {
     var loading by remember { mutableStateOf(true) }
 
     // Navigare
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val settings = remember { Settings.get(context) }
+    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.ordinal) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var albumKey by rememberSaveable { mutableStateOf<String?>(null) }
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -83,7 +85,7 @@ fun App() {
     var listId by rememberSaveable { mutableStateOf<Long?>(null) }
     var sort by rememberSaveable { mutableStateOf(SongSort.TITLE) }
 
-    val userData = remember { UserData(context) }
+    val userData = remember { UserData.get(context) }
     var addingTrack by remember { mutableStateOf<String?>(null) }
     var creatingList by remember { mutableStateOf(false) }
 
@@ -116,10 +118,14 @@ fun App() {
         loading = false
     }
 
-    val albums = remember(tracks) { albumsOf(tracks) }
-    val artists = remember(tracks) { artistsOf(tracks) }
-    val found = remember(tracks, query) {
-        if (query.isBlank()) tracks else tracks.filter {
+    // Durata 0 înseamnă necunoscută (fișiere din folderele adăugate), deci acelea rămân.
+    val shownTracks = remember(tracks, settings.hideShort) {
+        if (settings.hideShort) tracks.filterNot { it.durationMs in 1 until 30_000 } else tracks
+    }
+    val albums = remember(shownTracks) { albumsOf(shownTracks) }
+    val artists = remember(shownTracks) { artistsOf(shownTracks) }
+    val found = remember(shownTracks, query) {
+        if (query.isBlank()) shownTracks else shownTracks.filter {
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
         }
     }
@@ -214,6 +220,10 @@ fun App() {
                         OverflowMenu(
                             onAddFolder = { pickFolder.launch(null) },
                             onRescan = { refresh++ },
+                            onSettings = {
+                                focusManager.clearFocus()
+                                showSettings = true
+                            },
                             onDeleteList = playlist?.let {
                                 {
                                     userData.deletePlaylist(it.id)
@@ -227,7 +237,7 @@ fun App() {
             bottomBar = {
                 if (controller != null && now.uri != null) {
                     CoverTheme(now.uri) {
-                        MiniPlayer(now, controller) {
+                        MiniPlayer(now, controller, settings.miniPlayer) {
                             focusManager.clearFocus()
                             showPlayer = true
                         }
@@ -273,6 +283,10 @@ fun App() {
                     )
                 }
             }
+        }
+
+        if (showSettings) {
+            SettingsScreen(settings) { showSettings = false }
         }
 
         AnimatedVisibility(
@@ -379,7 +393,12 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 }
 
 @Composable
-private fun OverflowMenu(onAddFolder: () -> Unit, onRescan: () -> Unit, onDeleteList: (() -> Unit)?) {
+private fun OverflowMenu(
+    onAddFolder: () -> Unit,
+    onRescan: () -> Unit,
+    onSettings: () -> Unit,
+    onDeleteList: (() -> Unit)?,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Meniu") }
@@ -405,6 +424,13 @@ private fun OverflowMenu(onAddFolder: () -> Unit, onRescan: () -> Unit, onDelete
                 onClick = {
                     open = false
                     onRescan()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Setări") },
+                onClick = {
+                    open = false
+                    onSettings()
                 },
             )
         }

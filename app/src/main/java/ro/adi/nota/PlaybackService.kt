@@ -1,17 +1,40 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package ro.adi.nota
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Bundle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+
+private const val CMD_SHUFFLE = "ro.adi.nota.SHUFFLE"
+private const val CMD_REPEAT = "ro.adi.nota.REPEAT"
+private const val CMD_FAVORITE = "ro.adi.nota.FAVORITE"
+private const val CMD_CLOSE = "ro.adi.nota.CLOSE"
 
 /** Ține redarea în fundal și oferă controalele din notificare și ecranul blocat. */
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private var player: VlcPlayer? = null
+
+    // SharedPreferences ține ascultătorii doar slab, deci îl păstrăm aici.
+    private val onPrefs = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "notificationArt") player?.refreshArtwork()
+        updateButtons()
+    }
+
+    private fun watchedPrefs() = listOf(SETTINGS_PREFS, "userdata").map { getSharedPreferences(it, Context.MODE_PRIVATE) }
 
     override fun onCreate() {
         super.onCreate()
@@ -19,11 +42,35 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         val player = VlcPlayer(this)
+        this.player = player
         SleepTimer.attach(player)
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
             .setBitmapLoader(ArtworkBitmapLoader(this))
             .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                ): MediaSession.ConnectionResult {
+                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    listOf(CMD_SHUFFLE, CMD_REPEAT, CMD_FAVORITE, CMD_CLOSE).forEach {
+                        commands.add(SessionCommand(it, Bundle.EMPTY))
+                    }
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(commands.build())
+                        .build()
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: Bundle,
+                ): ListenableFuture<SessionResult> {
+                    onButton(customCommand.customAction)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
@@ -34,7 +81,87 @@ class PlaybackService : MediaSessionService() {
                 )
             })
             .build()
+
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                        Player.EVENT_REPEAT_MODE_CHANGED,
+                        Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    )
+                ) updateButtons()
+            }
+        })
+        watchedPrefs().forEach { it.registerOnSharedPreferenceChangeListener(onPrefs) }
+        updateButtons()
     }
+
+    private fun onButton(action: String) {
+        val player = player ?: return
+        when (action) {
+            CMD_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+            CMD_REPEAT -> player.repeatMode = when (player.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            CMD_FAVORITE -> player.currentMediaItem?.let { UserData.get(this).toggleFavorite(it.mediaId) }
+            CMD_CLOSE -> {
+                player.stop()
+                player.clearMediaItems()
+                stopSelf()
+            }
+        }
+    }
+
+    /** Cele două butoane suplimentare din notificare, după stilul ales în setări. */
+    private fun updateButtons() {
+        val session = session ?: return
+        val player = player ?: return
+        val buttons = when (Settings.get(this).notificationButtons) {
+            NotificationButtons.MODES -> listOf(
+                button(
+                    CMD_SHUFFLE,
+                    if (player.shuffleModeEnabled) "Amestecare: pornită" else "Amestecare: oprită",
+                    if (player.shuffleModeEnabled) R.drawable.ic_shuffle else R.drawable.ic_shuffle_off,
+                ),
+                button(
+                    CMD_REPEAT,
+                    when (player.repeatMode) {
+                        Player.REPEAT_MODE_ALL -> "Repetare: toate"
+                        Player.REPEAT_MODE_ONE -> "Repetare: una"
+                        else -> "Repetare: oprită"
+                    },
+                    when (player.repeatMode) {
+                        Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat
+                        Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one
+                        else -> R.drawable.ic_repeat_off
+                    },
+                ),
+            )
+
+            NotificationButtons.FAVORITE -> {
+                val favorite = player.currentMediaItem?.mediaId in UserData.get(this).favorites
+                listOf(
+                    button(
+                        CMD_FAVORITE,
+                        if (favorite) "Scoate de la favorite" else "Adaugă la favorite",
+                        if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
+                    ),
+                    button(CMD_CLOSE, "Închide", R.drawable.ic_close),
+                )
+            }
+
+            NotificationButtons.NONE -> emptyList()
+        }
+        session.setCustomLayout(buttons)
+    }
+
+    private fun button(action: String, label: String, icon: Int): CommandButton = CommandButton.Builder()
+        .setDisplayName(label)
+        .setIconResId(icon)
+        .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
+        .build()
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
@@ -44,12 +171,14 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        watchedPrefs().forEach { it.unregisterOnSharedPreferenceChangeListener(onPrefs) }
         SleepTimer.detach()
         session?.run {
             player.release()
             release()
         }
         session = null
+        player = null
         super.onDestroy()
     }
 }

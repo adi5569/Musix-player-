@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import androidx.media3.common.MediaItem
@@ -51,7 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -291,15 +291,17 @@ private fun Controls(now: NowPlayingState, player: Player) {
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
-        Slider(
+        SeekBar(
+            style = Settings.get(LocalContext.current).seekBar,
             value = shown,
-            onValueChange = { drag = it },
-            onValueChangeFinished = {
+            max = max,
+            playing = now.playing,
+            enabled = now.duration > 0,
+            onChange = { drag = it },
+            onFinished = {
                 drag?.let { player.seekTo(it.toLong()) }
                 drag = null
             },
-            valueRange = 0f..max,
-            enabled = now.duration > 0,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(shown.toLong()), style = MaterialTheme.typography.labelMedium)

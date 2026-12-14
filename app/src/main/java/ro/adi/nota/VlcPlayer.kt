@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -95,6 +96,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     // Pauză automată când scoți căștile.
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            if (!Settings.get(context).pauseOnUnplug) return
             resumeOnFocus = false
             pausePlayback()
             invalidateState()
@@ -126,7 +128,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
             val known = item.requestMetadata.extras?.getLong("duration") ?: 0L
             val duration = if (i == index && lengthMs > 0) lengthMs else known
             SimpleBasePlayer.MediaItemData.Builder("$copy#${item.mediaId}")
-                .setMediaItem(item)
+                .setMediaItem(if (i == index) item.withArtStyle() else item)
                 .setIsSeekable(true)
                 .setDurationUs(if (duration > 0) duration * 1000 else C.TIME_UNSET)
                 .build()
@@ -142,6 +144,18 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
                     else -> Player.STATE_READY
                 }
             )
+            .build()
+    }
+
+    /** Cere din nou imaginea din notificare după ce i s-a schimbat stilul. */
+    fun refreshArtwork() = invalidateState()
+
+    private fun MediaItem.withArtStyle(): MediaItem {
+        val style = Settings.get(context).notificationArt
+        if (style == NotificationArt.COVER) return this
+        val marked = Uri.parse("musix://coperta/${style.name}")
+        return buildUpon()
+            .setMediaMetadata(mediaMetadata.buildUpon().setArtworkUri(marked).build())
             .build()
     }
 

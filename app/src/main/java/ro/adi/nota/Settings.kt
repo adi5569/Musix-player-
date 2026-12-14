@@ -1,0 +1,75 @@
+package ro.adi.nota
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateOf
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+const val SETTINGS_PREFS = "settings"
+
+enum class ThemeMode(val label: String) { SYSTEM("Sistem"), LIGHT("Luminoasă"), DARK("Întunecată") }
+
+enum class MiniPlayerStyle(val label: String) { PILL("Pastilă"), BAR("Bară") }
+
+enum class SeekBarStyle(val label: String) { STANDARD("Standard"), WAVY("Ondulată"), THIN("Subțire") }
+
+enum class NotificationArt(val label: String) {
+    COVER("Copertă"), BLUR("Estompată"), GRADIENT("Gradient"), NONE("Fără imagine")
+}
+
+enum class NotificationButtons(val label: String) {
+    MODES("Amestecare și repetare"), FAVORITE("Favorită și închidere"), NONE("Niciunul")
+}
+
+enum class StartTab(val label: String) { ALBUMS("Albume"), ARTISTS("Artiști"), SONGS("Melodii"), LISTS("Liste") }
+
+/** Setările aplicației. O singură instanță, folosită și de ecran, și de serviciul de redare. */
+class Settings private constructor(context: Context) {
+    private val prefs = context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+
+    var theme by choice("theme", ThemeMode.SYSTEM)
+    var pureBlack by flag("pureBlack", false)
+    var dynamicColor by flag("dynamicColor", true)
+    var coverColors by flag("coverColors", true)
+    var miniPlayer by choice("miniPlayer", MiniPlayerStyle.PILL)
+    var seekBar by choice("seekBar", SeekBarStyle.STANDARD)
+    var notificationArt by choice("notificationArt", NotificationArt.COVER)
+    var notificationButtons by choice("notificationButtons", NotificationButtons.MODES)
+    var pauseOnUnplug by flag("pauseOnUnplug", true)
+    var hideShort by flag("hideShort", false)
+    var startTab by choice("startTab", StartTab.ALBUMS)
+
+    private fun flag(key: String, default: Boolean) =
+        Stored(prefs.getBoolean(key, default)) { putBoolean(key, it) }
+
+    private inline fun <reified T : Enum<T>> choice(key: String, default: T): Stored<T> {
+        val saved = prefs.getString(key, null)
+        return Stored(enumValues<T>().firstOrNull { it.name == saved } ?: default) { putString(key, it.name) }
+    }
+
+    /** Valoare observabilă de Compose și salvată la fiecare schimbare. */
+    private inner class Stored<T>(
+        initial: T,
+        private val write: SharedPreferences.Editor.(T) -> Unit,
+    ) : ReadWriteProperty<Any?, T> {
+        private val state = mutableStateOf(initial)
+
+        override fun getValue(thisRef: Any?, property: KProperty<*>): T = state.value
+
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
+            state.value = value
+            val editor = prefs.edit()
+            editor.write(value)
+            editor.apply()
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: Settings? = null
+
+        fun get(context: Context): Settings = instance ?: synchronized(this) {
+            instance ?: Settings(context.applicationContext).also { instance = it }
+        }
+    }
+}

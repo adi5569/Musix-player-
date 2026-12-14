@@ -10,13 +10,21 @@ import org.json.JSONObject
 data class Playlist(val id: Long, val name: String, val uris: List<String>)
 
 /** Favoritele și playlisturile, salvate local pe telefon. */
-class UserData(context: Context) {
+class UserData private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("userdata", Context.MODE_PRIVATE)
 
     var favorites by mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty().toSet())
         private set
     var playlists by mutableStateOf(readPlaylists())
         private set
+
+    companion object {
+        @Volatile private var instance: UserData? = null
+
+        fun get(context: Context): UserData = instance ?: synchronized(this) {
+            instance ?: UserData(context.applicationContext).also { instance = it }
+        }
+    }
 
     fun toggleFavorite(uri: String) {
         favorites = if (uri in favorites) favorites - uri else favorites + uri

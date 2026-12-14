@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CoverTheme(uri: String?, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
+    val settings = Settings.get(context)
     val accent by produceState<FloatArray?>(null, uri) {
         value = withContext(Dispatchers.IO) {
             runCatching { uri?.let { loadArt(context, it, 96) }?.let(::dominantColor) }.getOrNull()
@@ -27,7 +28,12 @@ fun CoverTheme(uri: String?, content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     val dark = base.surface.luminance() < 0.5f
     val found = accent
-    val target = if (found == null) base else coverScheme(base, found[0], found[1].coerceIn(0.35f, 0.75f), dark)
+    val tinted = if (found == null || !settings.coverColors) {
+        base
+    } else {
+        coverScheme(base, found[0], found[1].coerceIn(0.35f, 0.75f), dark)
+    }
+    val target = if (dark && settings.pureBlack) tinted.copy(surface = Color.Black) else tinted
 
     val surface by animateColorAsState(target.surface, label = "surface")
     val primary by animateColorAsState(target.primary, label = "primary")
@@ -39,7 +45,7 @@ fun CoverTheme(uri: String?, content: @Composable () -> Unit) {
 }
 
 /** Nuanța și saturația dominante, ca [hue, saturation]. */
-private fun dominantColor(bitmap: Bitmap): FloatArray? {
+fun dominantColor(bitmap: Bitmap): FloatArray? {
     val readable = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
     val small = Bitmap.createScaledBitmap(readable, 32, 32, true)
     val pixels = IntArray(32 * 32)

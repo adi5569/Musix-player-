@@ -24,7 +24,15 @@ jobs:
       - name: Prepare signing key
         if: env.KEYSTORE_BASE64 != ''
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/musix.p12"
+          # Spune ce e greșit fără să afișeze conținutul secretului.
+          VALUE=$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')
+          echo "KEYSTORE_BASE64: ${#VALUE} caractere"
+          case "$VALUE" in MII*) echo "începutul este corect" ;; *) echo "începutul NU este corect" ;; esac
+          case "$VALUE" in *==) echo "sfârșitul este corect" ;; *) echo "sfârșitul NU este corect" ;; esac
+          if ! printf '%s' "$VALUE" | base64 -d > "$RUNNER_TEMP/musix.p12"; then
+            echo "::error::KEYSTORE_BASE64 este incomplet sau conține text în plus. Lipește din nou tot fișierul."
+            exit 1
+          fi
           echo "KEYSTORE_FILE=$RUNNER_TEMP/musix.p12" >> "$GITHUB_ENV"
       - run: gradle assembleDebug
       - name: Show signing certificate

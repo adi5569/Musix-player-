@@ -95,9 +95,40 @@ def clock(tag):
     seen = [n.get('text') for n in nodes() if re.fullmatch(r'\d+:\d\d', n.get('text') or '')]
     print('@@TEXT', tag, seen, flush=True)
 
+def typed(label, value):
+    tap(label, wait=1)
+    adb('shell', 'input', 'text', value)
+    time.sleep(1)
+    print('@@TYPED', label, flush=True)
+
+def scroll_dialog(down=True):
+    a, b = ('1500', '900') if down else ('900', '1500')
+    adb('shell', 'input', 'swipe', '540', a, '540', b, '500'); time.sleep(2)
+
+def button(label):
+    """Atinge un buton din dialog, derulând dacă nu se vede."""
+    if not find(label):
+        scroll_dialog()
+    tap(label)
+
+def message(tag, wait=8):
+    time.sleep(wait)
+    texts(tag)
+
+def playing(tag):
+    session(tag + '-a'); time.sleep(5); session(tag + '-b')
+
+def open_songs():
+    tap('Melodii')
+
+def play(title, tag):
+    go(title, wait=8); playing(tag)
+
 adb('logcat', '-c')
 adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
-time.sleep(30)  # let the freshly booted emulator settle
+for ime in adb('shell', 'ime', 'list', '-s').decode().split():
+    adb('shell', 'ime', 'disable', ime)
+time.sleep(30)
 adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS')
 adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity')
 time.sleep(15)
@@ -105,69 +136,98 @@ for _ in range(3):
     if any(n.get('text') == 'Wait' for n in nodes()):
         tap('Wait')
 texts('start')
-tap('Melodii'); texts('melodii')
-tap('Unda 1', wait=6); session('play'); shot('01-pastila')
 
-# Ecranul de setări
-settings(); shot('02-setari'); texts('setari-sus')
-adb('shell', 'input', 'swipe', '540', '2000', '540', '500', '600'); time.sleep(3)
-shot('03-setari-jos'); texts('setari-jos')
+settings(); shot('01-setari'); texts('setari')
 
-# Bara de progres ondulată: captură în redare, apoi pe pauză, atingere la mijloc
-go('Ondulată'); back()
-tap('Unda 1', lowest=True)
-key(126); time.sleep(3); shot('04-ondulata'); session('wavy'); key(127); time.sleep(2); shot('05-ondulata-pauza')
+# SMB, întâi cu parolă greșită
+tap('Adaugă server'); shot('02-server-nou'); texts('dialog-smb')
+typed('Nume (opțional)', 'NasSMB')
+typed('Adresă sau IP', '10.0.2.2')
+typed('Folder partajat', 'Muzica')
+typed('Utilizator (opțional)', 'adi')
+if not find('Parolă'): scroll_dialog()
+typed('Parolă', 'gresit')
+button('Testează'); message('smb-parola-gresita'); shot('03-parola-gresita')
+for _ in range(8): adb('shell', 'input', 'keyevent', '67')
+for n in nodes():
+    if n.get('password') == 'true':
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+        adb('shell', 'input', 'tap', str(x2 - 30), str((y1 + y2) // 2)); time.sleep(1)
+        adb('shell', 'input', 'keyevent', '123')
+        for _ in range(12): adb('shell', 'input', 'keyevent', '67')
+        adb('shell', 'input', 'text', 'secret123'); time.sleep(1)
+button('Testează'); message('smb-test'); shot('04-smb-conectat')
+tap('Salvează', wait=5)
+
+# FTP
+go('Adaugă server'); button('FTP')
+typed('Nume (opțional)', 'NasFTP')
+typed('Adresă sau IP', '10.0.2.2')
+typed('Port (21)', '2121')
+typed('Utilizator (opțional)', 'adi')
+if not find('Parolă'): scroll_dialog()
+typed('Parolă', 'secret123')
+button('Testează'); message('ftp-test'); shot('05-ftp')
+tap('Salvează', wait=5)
+
+# WebDAV
+go('Adaugă server'); button('WebDAV')
+typed('Nume (opțional)', 'NasDAV')
+typed('Adresă URL', 'http://10.0.2.2:8080')
+typed('Utilizator (opțional)', 'adi')
+if not find('Parolă'): scroll_dialog()
+typed('Parolă', 'secret123')
+button('Testează'); message('dav-test'); shot('06-webdav')
+tap('Salvează', wait=25)
+texts('setari-dupa-salvare'); shot('07-servere')
+
+# Doar server
+go('Server'); back(); time.sleep(5)
+open_songs(); texts('melodii-server'); shot('08-melodii-server')
+
+play('Ftp 1', 'ftp'); shot('09-redare-ftp-pastila')
+tap('Ftp 1', lowest=True); shot('10-redare-ftp'); 
 bar = find('Poziția în melodie')
 if bar:
     x, y, x1, x2 = bar[0]
-    adb('shell', 'input', 'tap', str(x), str(y)); time.sleep(3); clock('dupa-atingere-la-mijloc')
-    adb('shell', 'input', 'swipe', str(x), str(y), str(x1 + (x2 - x1) // 4), str(y), '800'); time.sleep(3); clock('dupa-tragere-la-sfert')
-else:
-    print('@@MISSING bara', flush=True)
+    adb('shell', 'input', 'tap', str(x1 + (x2 - x1) * 3 // 4), str(y)); time.sleep(6); playing('ftp-salt'); key(127); clock('ftp-dupa-salt'); key(126)
 tap('Închide')
-settings(); go('Subțire'); back()
-tap('Unda 1', lowest=True); shot('06-subtire')
-tap('Închide')
-settings(); go('Standard'); back()
 
-# Notificare: butoanele
-key(126); time.sleep(3)
-shade('07-notif-coperta')
-tap('Amestecare: oprită'); tap('Repetare: oprită'); shot('08-notif-butoane-apasate'); actions('dupa-apasare'); collapse()
-# Stilurile de imagine
-for chip, name in (('Estompată', '09-notif-estompata'), ('Gradient', '10-notif-gradient'), ('Fără imagine', '11-notif-fara')):
-    settings(); go(chip); back(); shade(name); collapse()
-settings(); go('Copertă'); go('Favorită și închidere'); back()
-shade('12-notif-favorita')
-tap('Adaugă la favorite'); shot('13-notif-favorita-apasata'); actions('dupa-favorita'); collapse()
-tap('Liste'); texts('liste-dupa-favorita-din-notificare')
-settings(); go('Niciunul'); back(); shade('14-notif-simpla'); collapse()
-settings(); go('Amestecare și repetare'); back()
+for title, tag in (('Smb Flac', 'smb-flac'), ('Smb Aac', 'smb-m4a'), ('Dav Wav', 'dav-wav'), ('Dav Ogg', 'dav-ogg'), ('Dav Mp3', 'dav-mp3')):
+    play(title, tag)
+    tap(title, lowest=True); shot('11-redare-' + tag)
+    bar = find('Poziția în melodie')
+    if bar:
+        x, y, x1, x2 = bar[0]
+        adb('shell', 'input', 'tap', str(x1 + (x2 - x1) * 3 // 4), str(y)); time.sleep(6); playing(tag + '-salt'); key(127); clock(tag + '-dupa-salt'); key(126)
+    tap('Închide')
 
-# Aspect: întunecat cu negru pur, bara clasică, fără culori din copertă
-settings(); go('Întunecată'); go('Negru pur'); shot('15-setari-negru'); back()
-tap('Melodii'); shot('16-pastila-negru')
-tap('Unda 1', lowest=True); shot('17-redare-negru'); tap('Închide')
-settings(); go('Bară'); go('Sistem'); go('Negru pur'); go('Culori din copertă'); back()
-shot('18-bara-clasica')
-tap('Unda 1', lowest=True); shot('19-fara-culori-coperta'); tap('Închide')
+key(126); time.sleep(3); shade('12-notificare'); collapse()
+tap('Albume'); shot('13-albume-server'); texts('albume-server')
 
-# Bibliotecă: sunetele scurte ascunse, fila de pornire, păstrarea setărilor
-settings(); go('Culori din copertă'); go('Pastilă'); go('Ascunde sunetele scurte'); go('Liste', lowest=True); back()
-tap('Melodii'); texts('melodii-fara-scurte')
+# Local și Combinat
+settings(); go('Local'); back(); open_songs(); texts('doar-local'); shot('14-local')
+settings(); go('Combinat'); back(); time.sleep(8); open_songs(); texts('combinat'); shot('15-combinat')
+
+# După repornire: lista salvată și parolele criptate
 adb('shell', 'am', 'force-stop', 'ro.adi.nota'); time.sleep(3)
-adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity'); time.sleep(12)
-texts('dupa-repornire'); shot('20-pornire-pe-liste')
+adb('shell', 'am', 'start', '-n', 'ro.adi.nota/.MainActivity'); time.sleep(20)
+open_songs(); texts('dupa-repornire')
+settings(); texts('stare-dupa-repornire'); shot('16-stare'); back()
+xml = adb('shell', 'run-as', 'ro.adi.nota', 'cat', 'shared_prefs/servers.xml').decode()
+print('@@PREFS parola-in-clar', 'secret123' in xml, 'are-continut', 'secret' in xml, flush=True)
 
-# Butonul „Închide” din notificare
-tap('Melodii'); tap('Unda 2', wait=6)
-settings(); go('Favorită și închidere'); back()
-shade('21-notif-inainte-de-inchidere')
-tap('Închide', wait=5); shot('22-notif-dupa-inchidere'); actions('dupa-inchidere'); session('inchis'); collapse()
-texts('aplicatie-dupa-inchidere')
+# Server oprit în timpul folosirii
+subprocess.run('kill $(cat /tmp/ftp.pid)', shell=True)
+play('Ftp 2', 'ftp-oprit'); shot('17-server-oprit'); texts('server-oprit')
+settings(); go('NasFTP'); texts('dialog-editare'); shot('18-editare')
+button('Șterge'); time.sleep(3); texts('dupa-stergere'); back()
+open_songs(); texts('melodii-dupa-stergere')
 
 log = adb('logcat', '-d').decode(errors='ignore').splitlines()
 crash = [i for i, l in enumerate(log) if 'FATAL EXCEPTION' in l]
-print('@@CRASHES', len(crash), flush=True)
+print('@@CRASHES', len(crash), 'ANR', sum('ANR in ro.adi.nota' in l for l in log), flush=True)
 for i in crash[:3]:
     print('\n'.join('@@LOG ' + l for l in log[i:i + 30]))
+for l in [l for l in log if ' Musix ' in l or 'W Musix' in l][:15]:
+    print('@@LOG', l)

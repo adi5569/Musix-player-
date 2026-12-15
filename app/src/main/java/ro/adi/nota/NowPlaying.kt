@@ -100,7 +100,8 @@ fun NowPlayingScreen(
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (showQueue) showQueue = false else onClose() }
-    val style = remember { Settings.get(LocalContext.current) }.playerStyle
+    val context = LocalContext.current
+    val style = remember { Settings.get(context) }.playerStyle
     val centered = style != PlayerStyle.CLASSIC
 
     Surface(Modifier.fillMaxSize()) {

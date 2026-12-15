@@ -6,4 +6,6 @@
 
 FTP și WebDAV prin `http://` trimit parola necriptată: folosește-le doar în rețeaua ta.
 
+Funcțiile de server sunt noi și încă neverificate: dacă ceva nu merge, trimite mesajul de eroare afișat de aplicație.
+
 Android 8+ (arm64). Se instalează direct peste 2.1.1.

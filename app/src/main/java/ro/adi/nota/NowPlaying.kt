@@ -93,7 +93,7 @@ fun NowPlayingScreen(
         Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Închide") }
-                Spacer(Modifier.size(48.dp))
+                CastButton()
                 Text(
                     if (showQueue) "Coada de redare" else "Se redă",
                     style = MaterialTheme.typography.titleMedium,

@@ -1,8 +1,8 @@
-## Ce e nou în 2.3
-- Animații în interfață: mini-playerul urcă din jos, filele alunecă, rândurile din liste se mută lin
-- Pe ecranul de redare: coperta se schimbă lin între piese și se micșorează ușor pe pauză, inima favoritei „sare", iar butonul play/pauză are tranziție
-- Inelul de progres din pastilă curge continuu, iar setările intră din lateral
+## Ce e nou în 2.4
+- **Chromecast**: butonul de transmitere din ecranul de redare alege un Chromecast din rețea; muzica de pe telefon sau de pe servere se redă pe el, iar telefonul rămâne telecomanda
+- Coada, pauza, saltul în melodie și repetarea merg și pe Chromecast
 
-Funcțiile de server din 2.2 sunt încă neverificate.
+Chromecastul redă MP3, AAC, FLAC, WAV, Ogg Vorbis și Opus. Alte formate (de exemplu WMA sau APE) nu merg pe el.
+Funcția Chromecast și cele de server sunt noi și neverificate pe dispozitive reale.
 
-Android 8+ (arm64). Se instalează direct peste 2.2.1.
+Android 8+ (arm64), cu Google Play Services. Se instalează direct peste 2.3.

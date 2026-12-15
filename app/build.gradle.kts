@@ -16,8 +16,8 @@ android {
         applicationId = "ro.adi.nota"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.3"
+        versionCode = 9
+        versionName = "2.4"
         // Telefoane moderne. Pentru emulator x86_64 sau telefoane vechi, adaugă ABI-ul aici.
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -55,6 +55,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.media3:media3-common:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
+    implementation("androidx.media3:media3-cast:1.5.1")
+    implementation("androidx.mediarouter:mediarouter:1.7.0")
     implementation("com.google.guava:guava:33.3.1-android")
     implementation("org.videolan.android:libvlc-all:3.7.6")
     // Servere: FTP, SMB și WebDAV.

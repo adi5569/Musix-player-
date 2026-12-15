@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.widget.Toast
+import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.SessionAvailabilityListener
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.CommandButton
@@ -27,6 +30,18 @@ class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
     private var player: VlcPlayer? = null
+    private var cast: CastPlayer? = null
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                )
+            ) updateButtons()
+        }
+    }
 
     // SharedPreferences ține ascultătorii doar slab, deci îl păstrăm aici.
     private val onPrefs = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -75,29 +90,89 @@ class PlaybackService : MediaSessionService() {
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
                     mediaItems: MutableList<MediaItem>,
-                ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
-                    mediaItems.map { it.buildUpon().setUri(it.requestMetadata.mediaUri).build() }
-                        .toMutableList()
-                )
+                ): ListenableFuture<MutableList<MediaItem>> {
+                    val items = mediaItems.map { it.buildUpon().setUri(it.requestMetadata.mediaUri).build() }
+                    // În timpul transmiterii, Chromecastul are nevoie de adrese de rețea, nu de fișiere locale.
+                    val casting = mediaSession.player === cast
+                    return Futures.immediateFuture(
+                        items.map { if (casting) CastBridge.expose(this@PlaybackService, it) else it }.toMutableList()
+                    )
+                }
             })
             .build()
 
-        player.addListener(object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) {
-                if (events.containsAny(
-                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
-                        Player.EVENT_REPEAT_MODE_CHANGED,
-                        Player.EVENT_MEDIA_ITEM_TRANSITION,
-                    )
-                ) updateButtons()
-            }
-        })
+        player.addListener(listener)
+        setUpCast()
         watchedPrefs().forEach { it.registerOnSharedPreferenceChangeListener(onPrefs) }
         updateButtons()
     }
 
+    /** Cu Google Play Services, sesiunea poate trece pe Chromecast și înapoi. */
+    private fun setUpCast() {
+        val context = CastBridge.init(this) ?: return
+        val target = CastPlayer(context)
+        cast = target
+        target.addListener(listener)
+        target.setSessionAvailabilityListener(object : SessionAvailabilityListener {
+            override fun onCastSessionAvailable() = switchToCast()
+            override fun onCastSessionUnavailable() = switchToPhone()
+        })
+        if (target.isCastSessionAvailable) switchToCast()
+    }
+
+    private fun switchToCast() {
+        val session = session ?: return
+        val phone = player ?: return
+        val remote = cast ?: return
+        if (session.player === remote) return
+        if (CastServer.hostAddress(this) == null) {
+            Toast.makeText(this, "Conectează-te la Wi-Fi ca să transmiți", Toast.LENGTH_LONG).show()
+            CastBridge.endSession()
+            return
+        }
+        val items = List(phone.mediaItemCount) { phone.getMediaItemAt(it) }
+        val index = phone.currentMediaItemIndex
+        val position = phone.currentPosition
+        val playing = phone.playWhenReady
+        val repeat = phone.repeatMode
+        phone.pause()
+        phone.stop()
+        session.setPlayer(remote)
+        SleepTimer.attach(remote)
+        remote.shuffleModeEnabled = false // ordinea din coadă e deja cea amestecată
+        remote.repeatMode = repeat
+        if (items.isNotEmpty()) {
+            remote.setMediaItems(items.map { CastBridge.expose(this, it) }, index, position)
+            remote.prepare()
+            remote.playWhenReady = playing
+        }
+        updateButtons()
+    }
+
+    private fun switchToPhone() {
+        val session = session ?: return
+        val phone = player ?: return
+        val remote = cast ?: return
+        if (session.player !== remote) return
+        val items = List(remote.mediaItemCount) { remote.getMediaItemAt(it) }
+        val index = remote.currentMediaItemIndex
+        val position = remote.currentPosition
+        val repeat = remote.repeatMode
+        session.setPlayer(phone)
+        SleepTimer.attach(phone)
+        phone.repeatMode = repeat
+        if (items.isNotEmpty()) {
+            // Revine în pauză: muzica nu pornește singură pe difuzorul telefonului.
+            phone.setMediaItems(items.map { CastBridge.original(it) }, index, position)
+            phone.prepare()
+            phone.playWhenReady = false
+        }
+        CastBridge.release()
+        updateButtons()
+    }
+
     private fun onButton(action: String) {
-        val player = player ?: return
+        val player = session?.player ?: return
         when (action) {
             CMD_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
             CMD_REPEAT -> player.repeatMode = when (player.repeatMode) {
@@ -109,6 +184,7 @@ class PlaybackService : MediaSessionService() {
             CMD_CLOSE -> {
                 player.stop()
                 player.clearMediaItems()
+                CastBridge.endSession()
                 stopSelf()
             }
         }
@@ -117,7 +193,7 @@ class PlaybackService : MediaSessionService() {
     /** Cele două butoane suplimentare din notificare, după stilul ales în setări. */
     private fun updateButtons() {
         val session = session ?: return
-        val player = player ?: return
+        val player = session.player
         val buttons = when (Settings.get(this).notificationButtons) {
             NotificationButtons.MODES -> listOf(
                 button(
@@ -173,11 +249,13 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         watchedPrefs().forEach { it.unregisterOnSharedPreferenceChangeListener(onPrefs) }
         SleepTimer.detach()
-        session?.run {
-            player.release()
-            release()
-        }
+        cast?.setSessionAvailabilityListener(null)
+        session?.release()
+        cast?.release()
+        player?.release()
+        CastBridge.release()
         session = null
+        cast = null
         player = null
         super.onDestroy()
     }

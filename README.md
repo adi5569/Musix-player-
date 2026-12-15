@@ -1,1 +1,1 @@
-# Musix-player-
+# Musmix-player

@@ -75,6 +75,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 
 /** Ecranul de redare, cu coada afișabilă peste copertă. */
 @Composable
@@ -88,8 +100,25 @@ fun NowPlayingScreen(
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (showQueue) showQueue = false else onClose() }
+    val style = remember { Settings.get(LocalContext.current) }.playerStyle
+    val centered = style != PlayerStyle.CLASSIC
 
     Surface(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+        if (style == PlayerStyle.IMMERSIVE) {
+            // Coperta estompată ocupă tot fundalul, sub o umbră care păstrează textul lizibil.
+            Artwork(
+                now.uri,
+                Modifier.fillMaxSize().blur(48.dp).alpha(0.5f),
+                sizePx = 256,
+                shape = RectangleShape,
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)))
+                )
+            )
+        }
         Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Închide") }
@@ -118,32 +147,43 @@ fun NowPlayingScreen(
                         animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
                         label = "cover-scale",
                     )
-                    Crossfade(targetState = now.uri, animationSpec = tween(350), label = "cover") { uri ->
-                        Artwork(
-                            uri,
-                            Modifier.size(min(maxWidth, maxHeight)).graphicsLayer {
-                                scaleX = coverScale
-                                scaleY = coverScale
-                            },
-                            sizePx = 1024,
-                            shape = MaterialTheme.shapes.extraLarge,
-                        )
+                    val side = min(maxWidth, maxHeight)
+                    if (style == PlayerStyle.VINYL) {
+                        VinylDisc(now, side)
+                    } else {
+                        Crossfade(targetState = now.uri, animationSpec = tween(350), label = "cover") { uri ->
+                            Artwork(
+                                uri,
+                                Modifier.size(side).graphicsLayer {
+                                    scaleX = coverScale
+                                    scaleY = coverScale
+                                }.then(if (style == PlayerStyle.IMMERSIVE) Modifier.shadow(24.dp, MaterialTheme.shapes.extraLarge) else Modifier),
+                                sizePx = 1024,
+                                shape = MaterialTheme.shapes.extraLarge,
+                            )
+                        }
                     }
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    if (centered) Spacer(Modifier.size(48.dp)) // echilibrează butonul de favorită
+                    Column(
+                        Modifier.weight(1f),
+                        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                    ) {
                         Text(
                             now.title,
                             style = MaterialTheme.typography.headlineSmall,
+                            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             listOf(now.artist, now.album).filter { it.isNotBlank() }.joinToString(" • "),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -169,6 +209,39 @@ fun NowPlayingScreen(
             }
             Controls(now, player)
         }
+        }
+    }
+}
+
+/** Disc de vinil care se rotește cât timp se redă; coperta e eticheta din mijloc. */
+@Composable
+private fun VinylDisc(now: NowPlayingState, side: Dp) {
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(now.playing) {
+        if (now.playing) {
+            while (true) angle.animateTo(angle.value + 360f, tween(10_000, easing = LinearEasing))
+        }
+    }
+    val vinyl = Color(0xFF141414)
+    Box(
+        Modifier.size(side)
+            .graphicsLayer { rotationZ = angle.value }
+            .clip(CircleShape)
+            .background(vinyl)
+            .drawBehind {
+                val radius = size.minDimension / 2f
+                var ring = radius * 0.5f
+                while (ring < radius) {
+                    drawCircle(Color.White.copy(alpha = 0.06f), radius = ring, style = Stroke(width = 1.5f))
+                    ring += radius * 0.035f
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(targetState = now.uri, animationSpec = tween(350), label = "vinyl-label") { uri ->
+            Artwork(uri, Modifier.size(side * 0.4f), sizePx = 512, shape = CircleShape)
+        }
+        Box(Modifier.size(side * 0.05f).clip(CircleShape).background(vinyl))
     }
 }
 

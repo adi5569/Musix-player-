@@ -79,6 +79,9 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 }
 
                 Section("Player")
+                Choice("Ecran de redare", PlayerStyle.entries, settings.playerStyle, { it.label }) {
+                    settings.playerStyle = it
+                }
                 Choice("Mini-player", MiniPlayerStyle.entries, settings.miniPlayer, { it.label }) {
                     settings.miniPlayer = it
                 }

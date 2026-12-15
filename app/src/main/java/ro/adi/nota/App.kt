@@ -71,6 +71,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material.icons.rounded.Settings
 
 @Composable
 fun App() {
@@ -237,13 +238,15 @@ fun App() {
                         if (detail == null && !searching) {
                             IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Caută") }
                         }
-                        OverflowMenu(
-                            onAddFolder = { pickFolder.launch(null) },
-                            onRescan = { refresh++ },
-                            onSettings = {
+                        IconButton(
+                            onClick = {
                                 focusManager.clearFocus()
                                 showSettings = true
                             },
+                        ) { Icon(Icons.Rounded.Settings, "Setări") }
+                        OverflowMenu(
+                            onAddFolder = { pickFolder.launch(null) },
+                            onRescan = { refresh++ },
                             onDeleteList = playlist?.let {
                                 {
                                     userData.deletePlaylist(it.id)
@@ -444,7 +447,6 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 private fun OverflowMenu(
     onAddFolder: () -> Unit,
     onRescan: () -> Unit,
-    onSettings: () -> Unit,
     onDeleteList: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -472,13 +474,6 @@ private fun OverflowMenu(
                 onClick = {
                     open = false
                     onRescan()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Setări") },
-                onClick = {
-                    open = false
-                    onSettings()
                 },
             )
         }

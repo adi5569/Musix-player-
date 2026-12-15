@@ -12,6 +12,8 @@ enum class ThemeMode(val label: String) { SYSTEM("Sistem"), LIGHT("Luminoasă"),
 
 enum class MiniPlayerStyle(val label: String) { PILL("Pastilă"), BAR("Bară") }
 
+enum class PlayerStyle(val label: String) { CLASSIC("Clasic"), VINYL("Vinil"), IMMERSIVE("Imersiv") }
+
 enum class SeekBarStyle(val label: String) { STANDARD("Standard"), WAVY("Ondulată"), THIN("Subțire") }
 
 enum class NotificationArt(val label: String) {
@@ -36,6 +38,7 @@ class Settings private constructor(context: Context) {
     var dynamicColor by flag("dynamicColor", true)
     var coverColors by flag("coverColors", true)
     var miniPlayer by choice("miniPlayer", MiniPlayerStyle.PILL)
+    var playerStyle by choice("playerStyle", PlayerStyle.CLASSIC)
     var seekBar by choice("seekBar", SeekBarStyle.STANDARD)
     var notificationArt by choice("notificationArt", NotificationArt.COVER)
     var notificationButtons by choice("notificationButtons", NotificationButtons.MODES)

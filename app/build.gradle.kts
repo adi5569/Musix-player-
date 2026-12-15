@@ -16,8 +16,8 @@ android {
         applicationId = "ro.adi.nota"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.2"
+        versionCode = 7
+        versionName = "2.2.1"
         // Telefoane moderne. Pentru emulator x86_64 sau telefoane vechi, adaugă ABI-ul aici.
         ndk { abiFilters += "arm64-v8a" }
     }

@@ -17,6 +17,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,6 +44,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +59,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -256,45 +260,60 @@ fun App() {
                 }
             },
         ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize()) {
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                when {
-                    !busy && tracks.isEmpty() && source == LibrarySource.SERVER -> EmptyServer {
-                        showSettings = true
+            // Pastila plutește peste listă; bara clasică își păstrează locul ei, sub listă.
+            val floating = settings.miniPlayer == MiniPlayerStyle.PILL
+            val direction = LocalLayoutDirection.current
+            val area = if (floating) {
+                Modifier.padding(
+                    start = padding.calculateStartPadding(direction),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(direction),
+                )
+            } else {
+                Modifier.padding(padding)
+            }
+            val inset = if (floating) padding.calculateBottomPadding() else 0.dp
+            CompositionLocalProvider(LocalBottomInset provides inset) {
+                Column(area.fillMaxSize()) {
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    when {
+                        !busy && tracks.isEmpty() && source == LibrarySource.SERVER -> EmptyServer {
+                            showSettings = true
+                        }
+                        !busy && tracks.isEmpty() -> EmptyLibrary(
+                            onAllow = { askPermission.launch(permission) },
+                            onAddFolder = { pickFolder.launch(null) },
+                        )
+                        openList != null -> CollectionScreen(
+                            openList.first, "Listă", openList.second, now.uri, ::play, ::playAll, ::shuffle, actions,
+                            onRemove = playlist?.let { p -> { track: Track -> userData.removeFromPlaylist(p.id, track.uri) } },
+                        )
+                        album != null -> CollectionScreen(
+                            album.title, album.artist, album.tracks, now.uri, ::play, ::playAll, ::shuffle, actions,
+                        )
+                        artist != null -> CollectionScreen(
+                            artist.name, "Artist", artist.tracks, now.uri, ::play, ::playAll, ::shuffle, actions,
+                        )
+                        else -> LibraryTabs(
+                            tab = tab,
+                            onTab = { tab = it },
+                            tracks = found,
+                            albums = foundAlbums,
+                            artists = foundArtists,
+                            currentUri = now.uri,
+                            onPlay = ::play,
+                            onShuffle = ::shuffle,
+                            onAlbum = { albumKey = it.key },
+                            onArtist = { artistName = it.name },
+                            actions = actions,
+                            sort = sort,
+                            onSort = { sort = it },
+                            favoriteCount = favoriteTracks.size,
+                            playlists = userData.playlists,
+                            onList = { listId = it },
+                            onNewList = { creatingList = true },
+                        )
                     }
-                    !busy && tracks.isEmpty() -> EmptyLibrary(
-                        onAllow = { askPermission.launch(permission) },
-                        onAddFolder = { pickFolder.launch(null) },
-                    )
-                    openList != null -> CollectionScreen(
-                        openList.first, "Listă", openList.second, now.uri, ::play, ::playAll, ::shuffle, actions,
-                        onRemove = playlist?.let { p -> { track: Track -> userData.removeFromPlaylist(p.id, track.uri) } },
-                    )
-                    album != null -> CollectionScreen(
-                        album.title, album.artist, album.tracks, now.uri, ::play, ::playAll, ::shuffle, actions,
-                    )
-                    artist != null -> CollectionScreen(
-                        artist.name, "Artist", artist.tracks, now.uri, ::play, ::playAll, ::shuffle, actions,
-                    )
-                    else -> LibraryTabs(
-                        tab = tab,
-                        onTab = { tab = it },
-                        tracks = found,
-                        albums = foundAlbums,
-                        artists = foundArtists,
-                        currentUri = now.uri,
-                        onPlay = ::play,
-                        onShuffle = ::shuffle,
-                        onAlbum = { albumKey = it.key },
-                        onArtist = { artistName = it.name },
-                        actions = actions,
-                        sort = sort,
-                        onSort = { sort = it },
-                        favoriteCount = favoriteTracks.size,
-                        playlists = userData.playlists,
-                        onList = { listId = it },
-                        onNewList = { creatingList = true },
-                    )
                 }
             }
         }

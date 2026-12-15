@@ -1,11 +1,6 @@
-## Ce e nou în 2.2
-- Muzică de pe server: **FTP**, **SMB** (SMB2/3) și **WebDAV**, pe lângă fișierele de pe telefon
-- În Setări: comutatorul **Local / Server / Combinat** și administrarea serverelor, cu test de conexiune
-- Titlul, artistul, albumul și coperta sunt citite din fișierele de pe server
-- Parolele sunt salvate criptat, doar pe telefon
+## Ce e nou în 2.2.1
+- Mini-playerul pastilă plutește peste listă, fără fâșia de fundal din spatele lui
 
-FTP și WebDAV prin `http://` trimit parola necriptată: folosește-le doar în rețeaua ta.
+Funcțiile de server din 2.2 sunt încă neverificate.
 
-Funcțiile de server sunt noi și încă neverificate: dacă ceva nu merge, trimite mesajul de eroare afișat de aplicație.
-
-Android 8+ (arm64). Se instalează direct peste 2.1.1.
+Android 8+ (arm64). Se instalează direct peste 2.2.

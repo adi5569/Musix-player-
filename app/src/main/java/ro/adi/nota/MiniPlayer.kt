@@ -26,11 +26,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+
+/** Cât spațiu lasă listele liber jos, ca ultimul rând să treacă de pastila plutitoare. */
+val LocalBottomInset = compositionLocalOf { 0.dp }
 
 @Composable
 fun MiniPlayer(now: NowPlayingState, player: Player, style: MiniPlayerStyle, onOpen: () -> Unit) {

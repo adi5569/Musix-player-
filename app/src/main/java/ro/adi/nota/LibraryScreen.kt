@@ -142,7 +142,7 @@ private fun Playlists(
     onList: (Long) -> Unit,
     onNewList: () -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
         item {
             ListItem(
                 headlineContent = { Text("Favorite") },
@@ -173,7 +173,7 @@ private fun Playlists(
 private fun AlbumGrid(albums: List<Album>, onAlbum: (Album) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + LocalBottomInset.current),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
@@ -207,7 +207,7 @@ private fun AlbumGrid(albums: List<Album>, onAlbum: (Album) -> Unit) {
 
 @Composable
 private fun ArtistList(artists: List<Artist>, onArtist: (Artist) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
         items(artists, key = { it.name }) { artist ->
             ListItem(
                 headlineContent = { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -265,7 +265,7 @@ private fun SongList(
     onRemove: ((Track) -> Unit)? = null,
     header: @Composable () -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
         item { header() }
         itemsIndexed(tracks, key = { _, t -> t.uri }) { i, track ->
             val subtitle = listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" • ")

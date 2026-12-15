@@ -51,6 +51,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 
 private val TABS = listOf("Albume", "Artiști", "Melodii", "Liste")
 const val FAVORITES_ID = -1L
@@ -90,7 +97,18 @@ fun LibraryTabs(
                 Tab(selected = tab == i, onClick = { onTab(i) }, text = { Text(label) })
             }
         }
-        when (tab) {
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                val forward = targetState > initialState
+                (slideInHorizontally(tween(260)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(260)))
+                    .togetherWith(
+                        slideOutHorizontally(tween(260)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160))
+                    )
+            },
+            label = "tabs",
+        ) { page ->
+        when (page) {
             0 -> AlbumGrid(albums, onAlbum)
             1 -> ArtistList(artists, onArtist)
             2 -> {
@@ -111,6 +129,7 @@ fun LibraryTabs(
                 }
             }
             else -> Playlists(favoriteCount, playlists, onList, onNewList)
+        }
         }
     }
 }
@@ -156,7 +175,7 @@ private fun Playlists(
                 headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(songCount(playlist.uris.size)) },
                 leadingContent = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) },
-                modifier = Modifier.clickable { onList(playlist.id) },
+                modifier = Modifier.animateItem().clickable { onList(playlist.id) },
             )
         }
         item {
@@ -179,7 +198,7 @@ private fun AlbumGrid(albums: List<Album>, onAlbum: (Album) -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
         items(albums, key = { it.key }) { album ->
-            Column(Modifier.clickable { onAlbum(album) }) {
+            Column(Modifier.animateItem().clickable { onAlbum(album) }) {
                 Artwork(
                     album.tracks.first().uri,
                     Modifier.fillMaxWidth().aspectRatio(1f),
@@ -213,7 +232,7 @@ private fun ArtistList(artists: List<Artist>, onArtist: (Artist) -> Unit) {
                 headlineContent = { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(songCount(artist.tracks.size)) },
                 leadingContent = { Artwork(artist.tracks.first().uri, Modifier.size(48.dp), shape = CircleShape) },
-                modifier = Modifier.clickable { onArtist(artist) },
+                modifier = Modifier.animateItem().clickable { onArtist(artist) },
             )
         }
     }
@@ -292,7 +311,7 @@ private fun SongList(
                         SongMenu(track, actions, onRemove)
                     }
                 },
-                modifier = Modifier.clickable { onPlay(tracks, i) },
+                modifier = Modifier.animateItem().clickable { onPlay(tracks, i) },
             )
         }
     }

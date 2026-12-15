@@ -32,6 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 
 /** Cât spațiu lasă listele liber jos, ca ultimul rând să treacă de pastila plutitoare. */
 val LocalBottomInset = compositionLocalOf { 0.dp }
@@ -48,6 +53,11 @@ fun MiniPlayer(now: NowPlayingState, player: Player, style: MiniPlayerStyle, onO
 @Composable
 private fun PillMiniPlayer(now: NowPlayingState, player: Player, onOpen: () -> Unit) {
     val position = rememberPosition(player)
+    val progress by animateFloatAsState(
+        progressOf(position.value, now.duration),
+        animationSpec = tween(900, easing = LinearEasing),
+        label = "progress",
+    )
     Surface(
         onClick = onOpen,
         shape = CircleShape,
@@ -60,7 +70,7 @@ private fun PillMiniPlayer(now: NowPlayingState, player: Player, onOpen: () -> U
             Titles(now)
             Box(contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
-                    progress = { progressOf(position.value, now.duration) },
+                    progress = { progress },
                     modifier = Modifier.size(48.dp),
                     strokeWidth = 3.dp,
                     trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.15f),
@@ -109,11 +119,17 @@ private fun RowScope.Titles(now: NowPlayingState) {
     }
 }
 
+/** Pictograma de redare/pauză, cu tranziție lină între cele două stări. */
+@Composable
+fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) {
+    Crossfade(targetState = playing, animationSpec = tween(180), label = "play-pause") { isPlaying ->
+        Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Redare/pauză", modifier)
+    }
+}
+
 @Composable
 private fun PlayButton(now: NowPlayingState, player: Player) {
-    IconButton(onClick = { togglePlayback(player) }) {
-        Icon(if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Redare/pauză")
-    }
+    IconButton(onClick = { togglePlayback(player) }) { PlayPauseIcon(now.playing) }
 }
 
 @Composable

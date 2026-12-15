@@ -66,6 +66,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 
 @Composable
 fun App() {
@@ -250,11 +255,17 @@ fun App() {
                 )
             },
             bottomBar = {
-                if (controller != null && now.uri != null) {
-                    CoverTheme(now.uri) {
-                        MiniPlayer(now, controller, settings.miniPlayer) {
-                            focusManager.clearFocus()
-                            showPlayer = true
+                AnimatedVisibility(
+                    visible = controller != null && now.uri != null,
+                    enter = slideInVertically(tween(300)) { it } + fadeIn(tween(300)),
+                    exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(220)),
+                ) {
+                    if (controller != null) {
+                        CoverTheme(now.uri) {
+                            MiniPlayer(now, controller, settings.miniPlayer) {
+                                focusManager.clearFocus()
+                                showPlayer = true
+                            }
                         }
                     }
                 }
@@ -318,14 +329,18 @@ fun App() {
             }
         }
 
-        if (showSettings) {
+        AnimatedVisibility(
+            visible = showSettings,
+            enter = slideInHorizontally(tween(280)) { it / 3 } + fadeIn(tween(280)),
+            exit = slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(220)),
+        ) {
             SettingsScreen(settings) { showSettings = false }
         }
 
         AnimatedVisibility(
             visible = showPlayer && controller != null && now.uri != null,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200)),
         ) {
             if (controller != null) {
                 CoverTheme(now.uri) {

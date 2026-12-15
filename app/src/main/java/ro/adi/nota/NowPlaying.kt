@@ -68,6 +68,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.media3.common.Player
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 
 /** Ecranul de redare, cu coada afișabilă peste copertă. */
 @Composable
@@ -105,12 +112,23 @@ fun NowPlayingScreen(
                     Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Artwork(
-                        now.uri,
-                        Modifier.size(min(maxWidth, maxHeight)),
-                        sizePx = 1024,
-                        shape = MaterialTheme.shapes.extraLarge,
+                    // Coperta se micșorează ușor pe pauză și se schimbă lin între piese.
+                    val coverScale by animateFloatAsState(
+                        if (now.playing) 1f else 0.88f,
+                        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
+                        label = "cover-scale",
                     )
+                    Crossfade(targetState = now.uri, animationSpec = tween(350), label = "cover") { uri ->
+                        Artwork(
+                            uri,
+                            Modifier.size(min(maxWidth, maxHeight)).graphicsLayer {
+                                scaleX = coverScale
+                                scaleY = coverScale
+                            },
+                            sizePx = 1024,
+                            shape = MaterialTheme.shapes.extraLarge,
+                        )
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
@@ -130,10 +148,21 @@ fun NowPlayingScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    val pop = remember { Animatable(1f) }
+                    LaunchedEffect(favorite) {
+                        if (favorite) {
+                            pop.snapTo(0.5f)
+                            pop.animateTo(1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMedium))
+                        }
+                    }
                     IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
                         Icon(
                             if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             "Favorită",
+                            Modifier.graphicsLayer {
+                                scaleX = pop.value
+                                scaleY = pop.value
+                            },
                         )
                     }
                 }
@@ -319,11 +348,7 @@ private fun Controls(now: NowPlayingState, player: Player) {
                 Icon(Icons.Rounded.SkipPrevious, "Anterioara", Modifier.size(36.dp))
             }
             FilledIconButton(onClick = { togglePlayback(player) }, modifier = Modifier.size(72.dp)) {
-                Icon(
-                    if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    "Redare/pauză",
-                    Modifier.size(36.dp),
-                )
+                PlayPauseIcon(now.playing, Modifier.size(36.dp))
             }
             IconButton(onClick = { player.seekToNext() }) {
                 Icon(Icons.Rounded.SkipNext, "Următoarea", Modifier.size(36.dp))

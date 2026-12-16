@@ -19,7 +19,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -125,6 +130,33 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
 
                 Section("Despre")
                 ListItem(headlineContent = { Text("Musmix player") }, supportingContent = { Text("Versiunea $version") })
+                var showLog by remember { mutableStateOf(false) }
+                ListItem(
+                    headlineContent = { Text("Jurnal de diagnostic") },
+                    supportingContent = { Text("Ajută la găsirea problemelor de redare") },
+                    modifier = Modifier.clickable { showLog = true },
+                )
+                if (showLog) {
+                    AlertDialog(
+                        onDismissRequest = { showLog = false },
+                        title = { Text("Jurnal de diagnostic") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                Text(Diag.text(), style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                                clip.setPrimaryClip(android.content.ClipData.newPlainText("jurnal", Diag.text()))
+                                android.widget.Toast.makeText(context, "Copiat", android.widget.Toast.LENGTH_SHORT).show()
+                            }) { Text("Copiază") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { Diag.clear(); showLog = false }) { Text("Șterge") }
+                        },
+                    )
+                }
             }
         }
     }

@@ -172,6 +172,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<*> {
+        Diag.log("VLC: setMediaItems ${mediaItems.size} piese, start $startIndex")
         unshuffled = mediaItems.toList()
         queue = unshuffled
         stopped = false
@@ -324,7 +325,9 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         listOf(list[first]) + list.filterIndexed { i, _ -> i != first }.shuffled()
 
     private fun load(i: Int, positionMs: Long = 0L) {
+        val t = Diag.since()
         closeCurrent()
+        Diag.log("VLC: load($i) – oprirea piesei vechi a durat ${Diag.since() - t} ms")
         index = i
         pendingSeek = positionMs
         val item = queue[i]
@@ -342,6 +345,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
             media.release()
             if (wantPlay) mp.play()
         } catch (e: Exception) {
+            Diag.log("VLC: load($i) a eșuat: ${e.javaClass.simpleName}")
             handler.post { skipBroken(i) }
         }
     }
@@ -359,8 +363,11 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     private fun startPlayback() {
         wantPlay = true
         if (queue.isEmpty()) return
-        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+        val granted = audio.requestAudioFocus(focus)
+        Diag.log("VLC: startPlayback, focus audio = $granted (1 = acordat)")
+        if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             wantPlay = false
+            Toast.makeText(context, "Nu pot porni: altă aplicație ține sunetul (cod $granted).", Toast.LENGTH_LONG).show()
             return
         }
         wakeLock.acquire()
@@ -376,6 +383,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     }
 
     private fun onFocusChange(change: Int) {
+        Diag.log("VLC: focus audio schimbat = $change")
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeOnFocus = false
@@ -394,6 +402,11 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     }
 
     private fun onVlcEvent(event: MediaPlayer.Event) {
+        when (event.type) {
+            MediaPlayer.Event.Playing, MediaPlayer.Event.Paused, MediaPlayer.Event.Stopped,
+            MediaPlayer.Event.EndReached, MediaPlayer.Event.EncounteredError ->
+                Diag.log("VLC: eveniment ${event.type} (vrem sunet: $wantPlay)")
+        }
         when (event.type) {
             MediaPlayer.Event.Playing -> {
                 started = true

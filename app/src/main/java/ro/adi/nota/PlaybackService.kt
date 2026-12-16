@@ -134,8 +134,10 @@ class PlaybackService : MediaSessionService() {
             })
             .build()
 
+        Diag.log("Serviciu pornit")
         if (Settings.get(this).resumeQueue) {
             QueueStore.restore(this)?.let {
+                Diag.log("Serviciu: coadă reluată, ${it.items.size} piese")
                 player.setMediaItems(it.items, it.index, it.positionMs)
                 player.prepare()
                 player.playWhenReady = false
@@ -174,6 +176,7 @@ class PlaybackService : MediaSessionService() {
 
     /** Mută coada, poziția și starea de redare pe telefon, pe Chromecast sau pe un dispozitiv din rețea. */
     private fun moveTo(target: Player) {
+        Diag.log("Serviciu: redarea trece pe ${target.javaClass.simpleName}")
         val session = session ?: return
         val phone = player ?: return
         val from = session.player

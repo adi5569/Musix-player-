@@ -1,3 +1,7 @@
+## Ce e nou în 2.7.2
+- Jurnal de diagnostic în Setări → Despre, pentru probleme de redare.
+- Dacă altă aplicație ține sunetul și melodia nu pornește, apare un mesaj, nu mai e ignorat în tăcere.
+
 ## Ce e nou în 2.7.1
 - O atingere pe o melodie făcută chiar la deschidere, înainte ca serviciul de redare să fie gata, nu se mai pierde: melodia pornește imediat ce serviciul e gata.
 

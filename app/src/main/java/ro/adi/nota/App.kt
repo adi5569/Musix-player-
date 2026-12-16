@@ -163,11 +163,23 @@ fun App() {
         else -> null
     }
 
+    // O atingere făcută înainte ca serviciul să se conecteze nu se pierde: pornește imediat ce e gata.
+    var pendingPlay by remember { mutableStateOf<Pair<List<Track>, Int>?>(null) }
     fun play(list: List<Track>, start: Int) {
-        val player = controller ?: return
+        val player = controller
+        if (player == null) {
+            pendingPlay = list to start
+            return
+        }
+        pendingPlay = null
         player.setMediaItems(list.map { it.toMediaItem() }, start, 0L)
         player.prepare()
         player.play()
+    }
+
+    LaunchedEffect(controller) {
+        val waiting = pendingPlay
+        if (controller != null && waiting != null) play(waiting.first, waiting.second)
     }
 
     fun queue(track: Track, next: Boolean) {

@@ -206,7 +206,7 @@ class PlaybackService : MediaSessionService() {
         if (from is RendererPlayer) from.release()
         if (from === cast && target !== cast) CastBridge.endSession()
         if (!toRemote) CastBridge.release()
-        Transmit.setConnected((target as? RendererPlayer)?.info)
+        Transmit.markConnected((target as? RendererPlayer)?.info)
         updateButtons()
     }
 
@@ -299,7 +299,7 @@ class PlaybackService : MediaSessionService() {
         handler.removeCallbacks(tick)
         Transmit.onConnect = null
         Transmit.onDisconnect = null
-        Transmit.setConnected(null)
+        Transmit.markConnected(null)
         session?.player?.let { if (Settings.get(this).resumeQueue) savePosition(it) }
         (session?.player as? RendererPlayer)?.release()
         cast?.setSessionAvailabilityListener(null)

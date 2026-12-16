@@ -51,7 +51,7 @@ object Transmit {
         onDisconnect?.invoke()
     }
 
-    fun setConnected(info: RendererInfo?) {
+    fun markConnected(info: RendererInfo?) {
         connected = info
     }
 }

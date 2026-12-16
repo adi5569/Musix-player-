@@ -89,7 +89,9 @@ class PlaybackService : MediaSessionService() {
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
+        val t0 = Diag.since()
         val player = VlcPlayer(this)
+        Diag.log("Serviciu: VlcPlayer creat în ${Diag.since() - t0} ms")
         this.player = player
         SleepTimer.attach(player)
         session = MediaSession.Builder(this, player)
@@ -144,7 +146,9 @@ class PlaybackService : MediaSessionService() {
             }
         }
         player.addListener(listener)
+        val t2 = Diag.since()
         setUpCast()
+        Diag.log("Serviciu: Chromecast pregătit în ${Diag.since() - t2} ms")
         Transmit.onConnect = { info -> connectRenderer(info) }
         Transmit.onDisconnect = { switchToPhone() }
         watchedPrefs().forEach { it.registerOnSharedPreferenceChangeListener(onPrefs) }

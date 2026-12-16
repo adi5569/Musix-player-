@@ -1,4 +1,7 @@
 ## Ce e nou în 2.7.2
+- Jurnal de diagnostic extins (Setări → Jurnal): arată cât durează pornirea serviciului și blocajele aplicației în primele secunde.
+
+## Ce e nou în 2.7.2
 - Jurnal de diagnostic în Setări → Despre, pentru probleme de redare.
 - Dacă altă aplicație ține sunetul și melodia nu pornește, apare un mesaj, nu mai e ignorat în tăcere.
 

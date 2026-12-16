@@ -167,6 +167,7 @@ fun App() {
     var pendingPlay by remember { mutableStateOf<Pair<List<Track>, Int>?>(null) }
     fun play(list: List<Track>, start: Int) {
         val player = controller
+        Diag.log("UI: atingere pe piesa $start din ${list.size}, serviciu conectat: ${player != null}")
         Diag.log("UI: atingere pe melodie ${start + 1}/${list.size}, serviciu ${if (player == null) "NECONECTAT" else "conectat"}")
         if (player == null) {
             pendingPlay = list to start

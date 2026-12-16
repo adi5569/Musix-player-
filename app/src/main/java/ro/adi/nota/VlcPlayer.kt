@@ -104,6 +104,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     // Pauză automată când scoți căștile.
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            Diag.log("VLC: sistemul anunță ieșirea audio s-a schimbat (BECOMING_NOISY), pauză activată: ${Settings.get(context).pauseOnUnplug}")
             if (!Settings.get(context).pauseOnUnplug) return
             resumeOnFocus = false
             pausePlayback()
@@ -199,6 +200,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         resumeOnFocus = false
+        if (!playWhenReady) Diag.log("VLC: pauză cerută printr-o comandă (atingere, notificare sau căști)")
         if (playWhenReady) startPlayback() else pausePlayback()
         return done()
     }

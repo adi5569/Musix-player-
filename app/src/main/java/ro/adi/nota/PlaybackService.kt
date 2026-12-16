@@ -102,6 +102,7 @@ class PlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo,
                 ): MediaSession.ConnectionResult {
+                    Diag.log("Serviciu: se conectează ${controller.packageName}")
                     val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                     listOf(CMD_SHUFFLE, CMD_REPEAT, CMD_FAVORITE, CMD_CLOSE).forEach {
                         commands.add(SessionCommand(it, Bundle.EMPTY))

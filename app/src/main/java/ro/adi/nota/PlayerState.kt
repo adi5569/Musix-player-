@@ -38,9 +38,14 @@ fun rememberController(): MediaController? {
     var controller by remember { mutableStateOf<MediaController?>(null) }
     DisposableEffect(context) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val asked = Diag.since()
+        Diag.log("UI: cer conectarea la serviciul de redare")
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener(
-            { if (!future.isCancelled) controller = runCatching { future.get() }.getOrNull() },
+            {
+                if (!future.isCancelled) controller = runCatching { future.get() }.getOrNull()
+                Diag.log("UI: conectat la serviciu după ${Diag.since() - asked} ms (anulat: ${future.isCancelled})")
+            },
             ContextCompat.getMainExecutor(context),
         )
         onDispose {

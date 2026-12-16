@@ -1,3 +1,6 @@
+## Ce e nou în 2.7.3
+- Jurnalul de diagnostic notează și cât durează conectarea interfeței la serviciul de redare și ce cere o pauză.
+
 ## Ce e nou în 2.7.2
 - Jurnalul de diagnostic arată și cât durează pornirea serviciului și blocajele aplicației în primele secunde după deschidere.
 - Jurnal de diagnostic în Setări → Despre, pentru probleme de redare.

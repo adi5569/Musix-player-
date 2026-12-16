@@ -76,6 +76,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     private var pendingSeek = 0L
     private var lengthMs = 0L
     private var failures = 0
+    private var retries = 0
     private var file: ParcelFileDescriptor? = null
     private var resumeOnFocus = false
 
@@ -397,6 +398,7 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
             MediaPlayer.Event.Playing -> {
                 started = true
                 failures = 0
+                retries = 0
                 if (pendingSeek > 0) {
                     mp.setTime(pendingSeek)
                     pendingSeek = 0L
@@ -427,6 +429,28 @@ class VlcPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     private fun skipBroken(i: Int) {
         if (i != index || i !in queue.indices) return
         val title = queue[i].mediaMetadata.title
+        if (isRemoteUri(queue[i].mediaId)) {
+            // Piesa de pe server nu se sare: mai întâi reîncercăm de unde a rămas, apoi ne oprim cu un mesaj clar.
+            if (retries < 2) {
+                retries++
+                Toast.makeText(context, "Serverul nu răspunde. Reîncerc ($retries din 2)…", Toast.LENGTH_SHORT).show()
+                val at = runCatching { mp.time }.getOrDefault(0L).coerceAtLeast(0L)
+                handler.postDelayed({
+                    if (index == i && !stopped && wantPlay) {
+                        load(i)
+                        pendingSeek = at
+                    }
+                }, 3000)
+                return
+            }
+            retries = 0
+            Toast.makeText(context, "Serverul nu răspunde: $title. Redarea s-a oprit.", Toast.LENGTH_LONG).show()
+            pausePlayback()
+            closeCurrent()
+            stopped = true
+            invalidateState()
+            return
+        }
         Toast.makeText(context, "Nu pot reda: $title", Toast.LENGTH_SHORT).show()
         failures++
         // Dacă serverul a picat, nu trecem prin toată coada: ne oprim după trei încercări.

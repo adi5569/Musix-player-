@@ -74,6 +74,9 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                         settings.dynamicColor = it
                     }
                 }
+                if (!(Build.VERSION.SDK_INT >= 31 && settings.dynamicColor)) {
+                    Choice("Culoare de accent", Accent.entries, settings.accent, { it.label }) { settings.accent = it }
+                }
                 Toggle("Culori din copertă", "Pentru ecranul de redare și mini-player", settings.coverColors) {
                     settings.coverColors = it
                 }
@@ -109,6 +112,9 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 Section("Redare și bibliotecă")
                 Toggle("Pauză la scoaterea căștilor", "Și la deconectarea Bluetooth", settings.pauseOnUnplug) {
                     settings.pauseOnUnplug = it
+                }
+                Toggle("Reia ultima coadă", "La pornire, în pauză, de unde ai rămas", settings.resumeQueue) {
+                    settings.resumeQueue = it
                 }
                 Toggle("Ascunde sunetele scurte", "Fișierele sub 30 de secunde", settings.hideShort) {
                     settings.hideShort = it

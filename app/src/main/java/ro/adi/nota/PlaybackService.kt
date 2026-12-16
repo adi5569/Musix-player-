@@ -19,6 +19,8 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import android.os.Handler
+import android.os.Looper
 
 private const val CMD_SHUFFLE = "ro.adi.nota.SHUFFLE"
 private const val CMD_REPEAT = "ro.adi.nota.REPEAT"
@@ -34,12 +36,43 @@ class PlaybackService : MediaSessionService() {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            remember(player, events)
             if (events.containsAny(
                     Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
                     Player.EVENT_REPEAT_MODE_CHANGED,
                     Player.EVENT_MEDIA_ITEM_TRANSITION,
                 )
             ) updateButtons()
+        }
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            session?.player?.let { savePosition(it) }
+            handler.postDelayed(this, 15_000)
+        }
+    }
+
+    private fun savePosition(player: Player) {
+        if (player.mediaItemCount > 0) QueueStore.savePosition(this, player.currentMediaItemIndex, player.currentPosition)
+    }
+
+    /** Păstrează coada și poziția, ca la următoarea pornire să se poată relua. */
+    private fun remember(player: Player, events: Player.Events) {
+        if (player !== session?.player || !Settings.get(this).resumeQueue) return
+        if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+            QueueStore.saveQueue(this, List(player.mediaItemCount) { player.getMediaItemAt(it) })
+        }
+        if (events.containsAny(
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                Player.EVENT_IS_PLAYING_CHANGED,
+            )
+        ) {
+            savePosition(player)
+            handler.removeCallbacks(tick)
+            if (player.isPlaying) handler.postDelayed(tick, 15_000)
         }
     }
 
@@ -101,6 +134,13 @@ class PlaybackService : MediaSessionService() {
             })
             .build()
 
+        if (Settings.get(this).resumeQueue) {
+            QueueStore.restore(this)?.let {
+                player.setMediaItems(it.items, it.index, it.positionMs)
+                player.prepare()
+                player.playWhenReady = false
+            }
+        }
         player.addListener(listener)
         setUpCast()
         watchedPrefs().forEach { it.registerOnSharedPreferenceChangeListener(onPrefs) }
@@ -249,6 +289,8 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         watchedPrefs().forEach { it.unregisterOnSharedPreferenceChangeListener(onPrefs) }
         SleepTimer.detach()
+        handler.removeCallbacks(tick)
+        session?.player?.let { if (Settings.get(this).resumeQueue) savePosition(it) }
         cast?.setSessionAvailabilityListener(null)
         session?.release()
         cast?.release()

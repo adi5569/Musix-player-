@@ -87,6 +87,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.fillMaxHeight
 
 /** Ecranul de redare, cu coada afișabilă peste copertă. */
 @Composable
@@ -135,81 +138,104 @@ fun NowPlayingScreen(
                 }
                 PlayerMenu(onAddToPlaylist)
             }
-            if (showQueue) {
-                QueueList(now, player, Modifier.weight(1f).fillMaxWidth())
-            } else {
-                BoxWithConstraints(
-                    Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Coperta se micșorează ușor pe pauză și se schimbă lin între piese.
-                    val coverScale by animateFloatAsState(
-                        if (now.playing) 1f else 0.88f,
-                        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
-                        label = "cover-scale",
-                    )
-                    val side = min(maxWidth, maxHeight)
-                    if (style == PlayerStyle.VINYL) {
-                        VinylDisc(now, side)
-                    } else {
-                        Crossfade(targetState = now.uri, animationSpec = tween(350), label = "cover") { uri ->
-                            Artwork(
-                                uri,
-                                Modifier.size(side).graphicsLayer {
-                                    scaleX = coverScale
-                                    scaleY = coverScale
-                                }.then(if (style == PlayerStyle.IMMERSIVE) Modifier.shadow(24.dp, MaterialTheme.shapes.extraLarge) else Modifier),
-                                sizePx = 1024,
-                                shape = MaterialTheme.shapes.extraLarge,
-                            )
-                        }
+            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            when {
+                showQueue -> {
+                    QueueList(now, player, Modifier.weight(1f).fillMaxWidth())
+                    Controls(now, player)
+                }
+                landscape -> Row(Modifier.weight(1f).fillMaxWidth()) {
+                    // În peisaj: coperta în stânga, titlul și comenzile în dreapta.
+                    BoxWithConstraints(
+                        Modifier.weight(1f).fillMaxHeight().padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { PlayerCover(now, style, min(maxWidth, maxHeight)) }
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                        PlayerTitles(now, centered, favorite, onFavorite)
+                        Controls(now, player)
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (centered) Spacer(Modifier.size(48.dp)) // echilibrează butonul de favorită
-                    Column(
-                        Modifier.weight(1f),
-                        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
-                    ) {
-                        Text(
-                            now.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            listOf(now.artist, now.album).filter { it.isNotBlank() }.joinToString(" • "),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    val pop = remember { Animatable(1f) }
-                    LaunchedEffect(favorite) {
-                        if (favorite) {
-                            pop.snapTo(0.5f)
-                            pop.animateTo(1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMedium))
-                        }
-                    }
-                    IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
-                        Icon(
-                            if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            "Favorită",
-                            Modifier.graphicsLayer {
-                                scaleX = pop.value
-                                scaleY = pop.value
-                            },
-                        )
-                    }
+                else -> {
+                    BoxWithConstraints(
+                        Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { PlayerCover(now, style, min(maxWidth, maxHeight)) }
+                    PlayerTitles(now, centered, favorite, onFavorite)
+                    Controls(now, player)
                 }
             }
-            Controls(now, player)
         }
+        }
+    }
+}
+
+@Composable
+private fun PlayerCover(now: NowPlayingState, style: PlayerStyle, side: Dp) {
+    // Coperta se micșorează ușor pe pauză și se schimbă lin între piese.
+    val coverScale by animateFloatAsState(
+        if (now.playing) 1f else 0.88f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
+        label = "cover-scale",
+    )
+    if (style == PlayerStyle.VINYL) {
+        VinylDisc(now, side)
+    } else {
+        Crossfade(targetState = now.uri, animationSpec = tween(350), label = "cover") { uri ->
+            Artwork(
+                uri,
+                Modifier.size(side).graphicsLayer {
+                    scaleX = coverScale
+                    scaleY = coverScale
+                }.then(if (style == PlayerStyle.IMMERSIVE) Modifier.shadow(24.dp, MaterialTheme.shapes.extraLarge) else Modifier),
+                sizePx = 1024,
+                shape = MaterialTheme.shapes.extraLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerTitles(now: NowPlayingState, centered: Boolean, favorite: Boolean, onFavorite: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (centered) Spacer(Modifier.size(48.dp)) // echilibrează butonul de favorită
+        Column(
+            Modifier.weight(1f),
+            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            Text(
+                now.title,
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOf(now.artist, now.album).filter { it.isNotBlank() }.joinToString(" • "),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val pop = remember { Animatable(1f) }
+        LaunchedEffect(favorite) {
+            if (favorite) {
+                pop.snapTo(0.5f)
+                pop.animateTo(1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMedium))
+            }
+        }
+        IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
+            Icon(
+                if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                "Favorită",
+                Modifier.graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
+            )
         }
     }
 }

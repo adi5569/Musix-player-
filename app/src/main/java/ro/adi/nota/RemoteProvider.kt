@@ -107,12 +107,19 @@ private class RemoteReader(private val server: Server, private val path: String,
         return done
     }
 
-    private fun block(number: Long): ByteArray = blocks[number] ?: try {
-        fetch(number)
-    } catch (e: Exception) {
-        // Conexiunea poate expira în pauză: încercăm încă o dată de la zero.
-        close()
-        fetch(number)
+    private fun block(number: Long): ByteArray {
+        blocks[number]?.let { return it }
+        // Conexiunea poate expira în pauză sau serverul poate pica o clipă: încercăm de trei ori, cu pauze.
+        var attempt = 0
+        while (true) {
+            try {
+                return fetch(number)
+            } catch (e: Exception) {
+                close()
+                if (++attempt >= 3) throw e
+                Thread.sleep(attempt * 1500L)
+            }
+        }
     }
 
     private fun fetch(number: Long): ByteArray {

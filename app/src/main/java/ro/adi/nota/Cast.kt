@@ -4,31 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Uri
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.CastConnected
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
-import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastState
 import java.io.ByteArrayOutputStream
@@ -238,7 +218,9 @@ object CastServer {
                 return reply(out, 416, "Range Not Satisfiable", "Content-Range: bytes */$total\r\n")
             }
             val length = if (total > 0) end - start + 1 else -1L
-            val type = "Content-Type: ${mimeOf(name)}\r\n"
+            val type = "Content-Type: ${mimeOf(name)}\r\n" +
+                "transferMode.dlna.org: Streaming\r\n" +
+                "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n"
             if (partial) {
                 reply(out, 206, "Partial Content", type + "Content-Range: bytes $start-$end/$total\r\n", length)
             } else {
@@ -268,87 +250,3 @@ object CastServer {
         out.flush()
     }
 }
-
-/** Butonul din ecranul de redare: deschide lista de dispozitive sau oprește transmiterea. */
-@Composable
-fun CastButton() {
-    val context = LocalContext.current
-    val available = remember { CastBridge.init(context) != null }
-    var open by remember { mutableStateOf(false) }
-    if (!available) {
-        Spacer(Modifier.size(48.dp))
-        return
-    }
-    IconButton(onClick = { open = true }) {
-        Icon(
-            if (CastBridge.state == CastState.CONNECTED) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
-            "Transmite pe Chromecast",
-        )
-    }
-    if (open) CastDialog { open = false }
-}
-
-@Composable
-private fun CastDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val cast = remember { CastBridge.init(context) }
-    var routes by remember { mutableStateOf(emptyList<MediaRouter.RouteInfo>()) }
-
-    DisposableEffect(cast) {
-        val selector = cast?.mergedSelector
-        if (selector == null) {
-            onDispose { }
-        } else {
-            val router = MediaRouter.getInstance(context)
-            fun refresh() {
-                routes = router.routes.filter { !it.isDefaultOrBluetooth && it.matchesSelector(selector) }
-            }
-            val callback = object : MediaRouter.Callback() {
-                override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = refresh()
-                override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) = refresh()
-                override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = refresh()
-            }
-            router.addCallback(selector, callback, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
-            refresh()
-            onDispose { router.removeCallback(callback) }
-        }
-    }
-
-    val connected = CastBridge.state == CastState.CONNECTED
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (connected) "Transmiți pe ${CastBridge.deviceName ?: "Chromecast"}" else "Transmite pe") },
-        text = {
-            Column {
-                if (connected) {
-                    Text("Muzica se redă pe dispozitivul de la distanță. Telefonul rămâne telecomanda.")
-                } else if (routes.isEmpty()) {
-                    Text("Caut dispozitive Chromecast… Telefonul și Chromecastul trebuie să fie în aceeași rețea Wi-Fi.")
-                } else {
-                    routes.forEach { route ->
-                        ListItem(
-                            headlineContent = { Text(route.name) },
-                            supportingContent = route.description?.takeIf { it.isNotBlank() }?.let { { Text(it) } },
-                            modifier = Modifier.clickable {
-                                route.select()
-                                onDismiss()
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (connected) {
-                TextButton(onClick = {
-                    CastBridge.endSession()
-                    onDismiss()
-                }) { Text("Oprește transmiterea") }
-            } else {
-                TextButton(onClick = onDismiss) { Text("Închide") }
-            }
-        },
-    )
-}
-
-private val MediaRouter.RouteInfo.isDefaultOrBluetooth: Boolean get() = isDefault || isBluetooth

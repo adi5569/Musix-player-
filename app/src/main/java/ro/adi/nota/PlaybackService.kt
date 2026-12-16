@@ -126,7 +126,7 @@ class PlaybackService : MediaSessionService() {
                 ): ListenableFuture<MutableList<MediaItem>> {
                     val items = mediaItems.map { it.buildUpon().setUri(it.requestMetadata.mediaUri).build() }
                     // În timpul transmiterii, Chromecastul are nevoie de adrese de rețea, nu de fișiere locale.
-                    val casting = mediaSession.player === cast
+                    val casting = mediaSession.player !== player
                     return Futures.immediateFuture(
                         items.map { if (casting) CastBridge.expose(this@PlaybackService, it) else it }.toMutableList()
                     )
@@ -143,6 +143,8 @@ class PlaybackService : MediaSessionService() {
         }
         player.addListener(listener)
         setUpCast()
+        Transmit.onConnect = { info -> connectRenderer(info) }
+        Transmit.onDisconnect = { switchToPhone() }
         watchedPrefs().forEach { it.registerOnSharedPreferenceChangeListener(onPrefs) }
         updateButtons()
     }
@@ -155,60 +157,65 @@ class PlaybackService : MediaSessionService() {
         target.addListener(listener)
         target.setSessionAvailabilityListener(object : SessionAvailabilityListener {
             override fun onCastSessionAvailable() = switchToCast()
-            override fun onCastSessionUnavailable() = switchToPhone()
+            override fun onCastSessionUnavailable() {
+                if (session?.player === cast) switchToPhone() // altfel suntem pe un alt dispozitiv
+            }
         })
         if (target.isCastSessionAvailable) switchToCast()
     }
 
     private fun switchToCast() {
-        val session = session ?: return
-        val phone = player ?: return
-        val remote = cast ?: return
-        if (session.player === remote) return
-        if (CastServer.hostAddress(this) == null) {
-            Toast.makeText(this, "Conectează-te la Wi-Fi ca să transmiți", Toast.LENGTH_LONG).show()
-            CastBridge.endSession()
-            return
-        }
-        val items = List(phone.mediaItemCount) { phone.getMediaItemAt(it) }
-        val index = phone.currentMediaItemIndex
-        val position = phone.currentPosition
-        val playing = phone.playWhenReady
-        val repeat = phone.repeatMode
-        phone.pause()
-        phone.stop()
-        session.setPlayer(remote)
-        SleepTimer.attach(remote)
-        remote.shuffleModeEnabled = false // ordinea din coadă e deja cea amestecată
-        remote.repeatMode = repeat
-        if (items.isNotEmpty()) {
-            remote.setMediaItems(items.map { CastBridge.expose(this, it) }, index, position)
-            remote.prepare()
-            remote.playWhenReady = playing
-        }
-        updateButtons()
+        cast?.let { moveTo(it) }
     }
 
     private fun switchToPhone() {
+        player?.let { moveTo(it) }
+    }
+
+    /** Mută coada, poziția și starea de redare pe telefon, pe Chromecast sau pe un dispozitiv din rețea. */
+    private fun moveTo(target: Player) {
         val session = session ?: return
         val phone = player ?: return
-        val remote = cast ?: return
-        if (session.player !== remote) return
-        val items = List(remote.mediaItemCount) { remote.getMediaItemAt(it) }
-        val index = remote.currentMediaItemIndex
-        val position = remote.currentPosition
-        val repeat = remote.repeatMode
-        session.setPlayer(phone)
-        SleepTimer.attach(phone)
-        phone.repeatMode = repeat
-        if (items.isNotEmpty()) {
-            // Revine în pauză: muzica nu pornește singură pe difuzorul telefonului.
-            phone.setMediaItems(items.map { CastBridge.original(it) }, index, position)
-            phone.prepare()
-            phone.playWhenReady = false
+        val from = session.player
+        if (from === target) return
+        val toRemote = target !== phone
+        if (toRemote && CastServer.hostAddress(this) == null) {
+            Toast.makeText(this, "Conectează-te la Wi-Fi ca să transmiți", Toast.LENGTH_LONG).show()
+            if (target === cast) CastBridge.endSession()
+            return
         }
-        CastBridge.release()
+        val items = List(from.mediaItemCount) { from.getMediaItemAt(it) }
+        val index = from.currentMediaItemIndex
+        val position = from.currentPosition
+        val playing = from.playWhenReady
+        val repeat = from.repeatMode
+        from.pause()
+        if (from === phone) phone.stop()
+        session.setPlayer(target)
+        SleepTimer.attach(target)
+        if (target === cast) target.shuffleModeEnabled = false // ordinea din coadă e deja cea amestecată
+        target.repeatMode = repeat
+        if (items.isNotEmpty()) {
+            // Piesele venite de pe alt dispozitiv au adrese de rețea: revenim la cele originale.
+            val base = if (from === phone) items else items.map { CastBridge.original(it) }
+            target.setMediaItems(if (toRemote) base.map { CastBridge.expose(this, it) } else base, index, position)
+            target.prepare()
+            // Pe telefon revenim în pauză: muzica nu pornește singură pe difuzor.
+            target.playWhenReady = if (toRemote) playing else false
+        }
+        if (from is RendererPlayer) from.release()
+        if (from === cast && target !== cast) CastBridge.endSession()
+        if (!toRemote) CastBridge.release()
+        Transmit.setConnected((target as? RendererPlayer)?.info)
         updateButtons()
+    }
+
+    private fun connectRenderer(info: RendererInfo) {
+        val remote = RendererPlayer(this, createRenderer(info), info)
+        remote.addListener(listener)
+        remote.onLost = { handler.post { switchToPhone() } }
+        moveTo(remote)
+        if (session?.player !== remote) remote.release() // nu s-a putut muta (de exemplu fără Wi-Fi)
     }
 
     private fun onButton(action: String) {
@@ -290,7 +297,11 @@ class PlaybackService : MediaSessionService() {
         watchedPrefs().forEach { it.unregisterOnSharedPreferenceChangeListener(onPrefs) }
         SleepTimer.detach()
         handler.removeCallbacks(tick)
+        Transmit.onConnect = null
+        Transmit.onDisconnect = null
+        Transmit.setConnected(null)
         session?.player?.let { if (Settings.get(this).resumeQueue) savePosition(it) }
+        (session?.player as? RendererPlayer)?.release()
         cast?.setSessionAvailabilityListener(null)
         session?.release()
         cast?.release()

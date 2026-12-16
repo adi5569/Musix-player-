@@ -231,7 +231,7 @@ fun App() {
                         when {
                             detail != null -> Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             searching -> SearchField(query) { query = it }
-                            else -> Text("Musix player")
+                            else -> Text("Musmix player")
                         }
                     },
                     actions = {

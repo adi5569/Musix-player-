@@ -58,9 +58,9 @@ jobs:
             echo "::error::Lipsesc secretele KEYSTORE_BASE64 și KEYSTORE_PASSWORD; nu public un APK cu cheie temporară."
             exit 1
           else
-            cp app/build/outputs/apk/debug/app-debug.apk "Musix-player-$VERSION.apk"
-            gh release create "v$VERSION" "Musix-player-$VERSION.apk" \
+            cp app/build/outputs/apk/debug/app-debug.apk "Musmix-player-$VERSION.apk"
+            gh release create "v$VERSION" "Musmix-player-$VERSION.apk" \
               --target "$GITHUB_SHA" \
-              --title "Musix player $VERSION" \
+              --title "Musmix player $VERSION" \
               --notes-file RELEASE_NOTES.md
           fi

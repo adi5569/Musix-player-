@@ -118,7 +118,7 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 }
 
                 Section("Despre")
-                ListItem(headlineContent = { Text("Musix player") }, supportingContent = { Text("Versiunea $version") })
+                ListItem(headlineContent = { Text("Musmix player") }, supportingContent = { Text("Versiunea $version") })
             }
         }
     }

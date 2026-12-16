@@ -1,4 +1,4 @@
-# Musix player
+# Musmix player
 
 Player muzical Material 3 pentru Android.
 Kotlin, Jetpack Compose, libVLC (decodare), Media3 (redare în fundal și controale media).

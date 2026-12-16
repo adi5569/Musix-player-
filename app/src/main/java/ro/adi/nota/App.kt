@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,6 +102,8 @@ fun App() {
 
     val controller = rememberController()
     val now = rememberNowPlaying(controller)
+    // Funcțiile de mai jos pot fi apelate din copii mai vechi ale ecranului; citesc serviciul în clipa atingerii.
+    val liveController by rememberUpdatedState(controller)
 
     val permission =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -166,8 +169,7 @@ fun App() {
     // O atingere făcută înainte ca serviciul să se conecteze nu se pierde: pornește imediat ce e gata.
     var pendingPlay by remember { mutableStateOf<Pair<List<Track>, Int>?>(null) }
     fun play(list: List<Track>, start: Int) {
-        val player = controller
-        Diag.log("UI: atingere pe piesa $start din ${list.size}, serviciu conectat: ${player != null}")
+        val player = liveController
         Diag.log("UI: atingere pe melodie ${start + 1}/${list.size}, serviciu ${if (player == null) "NECONECTAT" else "conectat"}")
         if (player == null) {
             pendingPlay = list to start
@@ -179,13 +181,14 @@ fun App() {
         player.play()
     }
 
-    LaunchedEffect(controller) {
+    // Pornește atingerea în așteptare oricând există un serviciu conectat, nu doar la momentul conectării.
+    LaunchedEffect(controller, pendingPlay) {
         val waiting = pendingPlay
         if (controller != null && waiting != null) play(waiting.first, waiting.second)
     }
 
     fun queue(track: Track, next: Boolean) {
-        val player = controller ?: return
+        val player = liveController ?: return
         if (player.mediaItemCount == 0) {
             play(listOf(track), 0)
             return
@@ -206,13 +209,13 @@ fun App() {
 
     fun playAll(list: List<Track>) {
         if (list.isEmpty()) return
-        controller?.shuffleModeEnabled = false
+        liveController?.shuffleModeEnabled = false
         play(list, 0)
     }
 
     fun shuffle(list: List<Track>) {
         if (list.isEmpty()) return
-        controller?.shuffleModeEnabled = true
+        liveController?.shuffleModeEnabled = true
         play(list, list.indices.random())
     }
 

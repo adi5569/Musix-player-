@@ -1,3 +1,6 @@
+## Ce e nou în 2.7.4
+- Atingerea unei melodii imediat după deschidere pornește redarea fără să mai fie nevoie de derulare: butoanele din listă citesc serviciul de redare în clipa atingerii, iar o atingere în așteptare pornește oricând serviciul e conectat.
+
 ## Ce e nou în 2.7.3
 - Jurnalul de diagnostic notează și cât durează conectarea interfeței la serviciul de redare și ce cere o pauză.
 

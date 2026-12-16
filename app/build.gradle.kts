@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 17
-        versionName = "2.7.4"
+        versionName = "2.7"
         // Telefoane moderne. Pentru emulator x86_64 sau telefoane vechi, adaugă ABI-ul aici.
         ndk { abiFilters += "arm64-v8a" }
     }

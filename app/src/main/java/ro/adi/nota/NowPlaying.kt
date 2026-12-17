@@ -252,6 +252,7 @@ fun NowPlayingScreen(
                         onClose = onClose,
                         onAddToPlaylist = onAddToPlaylist,
                         onFormat = { showFormat = true },
+                        queueButton = false,
                     )
                     BoxWithConstraints(
                         Modifier.weight(1f).fillMaxWidth().padding(24.dp),
@@ -277,9 +278,10 @@ fun NowPlayingScreen(
                     .offset { IntOffset(0, (collapsedPx + (expandedPx - collapsedPx) * sheet).roundToInt()) }
                     .nestedScroll(connection),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp,
+                // Panoul face parte din fundal: fără culoare proprie, doar textul și piesele rămân.
+                color = Color.Transparent,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
             ) {
                 Column {
                     Column(
@@ -332,19 +334,23 @@ private fun PlayerTopBar(
     onClose: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onFormat: () -> Unit,
+    queueButton: Boolean = true,
 ) {
     Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Închide") }
-        TransmitButton()
+        // În portret coada se deschide din panoul de jos, deci butonul ei dispare, iar Transmite ia locul lui.
+        if (queueButton) TransmitButton() else Spacer(Modifier.width(48.dp))
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        IconToggleButton(checked = queueOpen, onCheckedChange = onQueue) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Coada de redare")
-        }
+        if (queueButton) {
+            IconToggleButton(checked = queueOpen, onCheckedChange = onQueue) {
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Coada de redare")
+            }
+        } else TransmitButton()
         PlayerMenu(onAddToPlaylist, onFormat)
     }
 }

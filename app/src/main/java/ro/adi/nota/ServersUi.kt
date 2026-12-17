@@ -2,7 +2,10 @@ package ro.adi.nota
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -92,6 +95,7 @@ private fun ServerDialog(
     var folder by remember { mutableStateOf(server?.folder.orEmpty()) }
     var user by remember { mutableStateOf(server?.user.orEmpty()) }
     var password by remember { mutableStateOf(server?.password.orEmpty()) }
+    var trustAny by remember { mutableStateOf(server?.trustAnyCertificate ?: false) }
     var message by remember { mutableStateOf<String?>(null) }
     var test by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
@@ -117,6 +121,7 @@ private fun ServerDialog(
             if (type == ServerType.WEBDAV) 0 else port.toIntOrNull() ?: 0,
             if (type == ServerType.WEBDAV) "" else path,
             user.trim(), password,
+            trustAnyCertificate = type == ServerType.FTPS && trustAny,
         )
     }
 
@@ -131,7 +136,7 @@ private fun ServerDialog(
         title = { Text(if (server == null) "Server nou" else "Server") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                     ServerType.entries.forEach {
                         FilterChip(
                             selected = it == type,
@@ -167,6 +172,19 @@ private fun ServerDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (type == ServerType.FTPS) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Acceptă certificat auto-semnat")
+                            Text(
+                                "Doar pentru serverul tău de acasă. Fără verificare, cineva din rețea s-ar putea da drept server.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = trustAny, onCheckedChange = { trustAny = it })
+                    }
+                }
                 if (type == ServerType.FTP || (type == ServerType.WEBDAV && !address.trim().startsWith("https://"))) {
                     Text(
                         "Conexiune necriptată: folosește-o doar în rețeaua ta de acasă.",

@@ -109,6 +109,7 @@ fun NowPlayingScreen(
 
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
+        if (remember { Settings.get(context) }.lava) LavaBackground(now.playing)
         if (style == PlayerStyle.IMMERSIVE) {
             // Coperta estompată ocupă tot fundalul, sub o umbră care păstrează textul lizibil.
             Artwork(

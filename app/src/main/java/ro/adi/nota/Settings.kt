@@ -45,6 +45,7 @@ class Settings private constructor(context: Context) {
     var coverColors by flag("coverColors", true)
     var miniPlayer by choice("miniPlayer", MiniPlayerStyle.PILL)
     var playerStyle by choice("playerStyle", PlayerStyle.CLASSIC)
+    var lava by flag("lava", true)
     var accent by choice("accent", Accent.ORANGE)
     var resumeQueue by flag("resumeQueue", true)
     var seekBar by choice("seekBar", SeekBarStyle.STANDARD)

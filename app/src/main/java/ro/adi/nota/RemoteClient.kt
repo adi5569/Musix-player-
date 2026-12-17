@@ -32,6 +32,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPReply
+import org.apache.commons.net.ftp.FTPSClient
+import org.apache.commons.net.util.TrustManagerUtils
+import javax.net.ssl.SSLException
 import org.xmlpull.v1.XmlPullParser
 
 data class RemoteEntry(val name: String, val isFolder: Boolean, val size: Long, val modified: Long)
@@ -47,7 +50,7 @@ interface RemoteClient : Closeable {
 class LoginException : IOException("Utilizator sau parolă greșită")
 
 fun newClient(server: Server): RemoteClient = when (server.type) {
-    ServerType.FTP -> FtpRemote(server)
+    ServerType.FTP, ServerType.FTPS -> FtpRemote(server)
     ServerType.SMB -> SmbRemote(server)
     ServerType.WEBDAV -> WebDavRemote(server)
 }
@@ -71,6 +74,9 @@ fun describeError(error: Throwable): String {
         causes.any { it is LoginException } || "STATUS_LOGON_FAILURE" in text -> "Utilizator sau parolă greșită"
         "STATUS_BAD_NETWORK_NAME" in text -> "Folderul partajat nu există"
         "STATUS_ACCESS_DENIED" in text -> "Acces refuzat"
+        causes.any { it is SSLException } && ("cert" in text.lowercase() || "hostname" in text.lowercase()) ->
+            "Certificatul serverului nu e de încredere. Dacă e auto-semnat și ai încredere în el, bifează «Acceptă certificat auto-semnat»."
+        causes.any { it is SSLException } -> "Conexiune criptată eșuată: " + (causes.firstNotNullOfOrNull { it.message }?.take(120) ?: "")
         causes.any { it is UnknownHostException } -> "Adresa nu a fost găsită"
         causes.any { it is SocketTimeoutException || it is ConnectException || it is NoRouteToHostException } ->
             "Serverul nu răspunde. Verifică adresa, portul și rețeaua."
@@ -90,17 +96,31 @@ private class FtpRemote(private val server: Server) : RemoteClient {
     private var root = ""
 
     private fun connect(): FTPClient {
-        val ftp = FTPClient()
+        val port = server.port.takeIf { it > 0 } ?: server.type.defaultPort
+        val secure = server.type == ServerType.FTPS
+        val ftp: FTPClient = if (secure) {
+            // Port 990 = FTPS implicit; altfel FTPS explicit (AUTH TLS pe portul obișnuit).
+            FTPSClient(port == 990).apply {
+                if (server.trustAnyCertificate) {
+                    trustManager = TrustManagerUtils.getAcceptAllTrustManager()
+                    isEndpointCheckingEnabled = false
+                }
+            }
+        } else FTPClient()
         ftp.connectTimeout = 10_000
         ftp.defaultTimeout = 15_000
         ftp.setAutodetectUTF8(true)
         try {
-            ftp.connect(server.address, server.port.takeIf { it > 0 } ?: server.type.defaultPort)
+            ftp.connect(server.address, port)
             if (!FTPReply.isPositiveCompletion(ftp.replyCode)) throw IOException(ftp.replyString.trim())
             ftp.soTimeout = 15_000
             val user = server.user.ifEmpty { "anonymous" }
             val password = if (server.user.isEmpty()) "anonymous@" else server.password
             if (!ftp.login(user, password)) throw LoginException()
+            if (ftp is FTPSClient) {
+                ftp.execPBSZ(0)
+                ftp.execPROT("P") // criptează și transferul fișierelor, nu doar autentificarea
+            }
             ftp.setDataTimeout(Duration.ofSeconds(15))
             ftp.enterLocalPassiveMode()
             ftp.setFileType(FTP.BINARY_FILE_TYPE)

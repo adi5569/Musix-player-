@@ -17,7 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class ServerType(val label: String, val defaultPort: Int) {
-    FTP("FTP", 21), SMB("SMB", 445), WEBDAV("WebDAV", 0)
+    FTP("FTP", 21), FTPS("FTPS", 21), SMB("SMB", 445), WEBDAV("WebDAV", 0)
 }
 
 /**
@@ -33,6 +33,8 @@ data class Server(
     val folder: String,
     val user: String,
     val password: String,
+    /** Doar la FTPS: acceptă și certificate auto-semnate (fără verificarea emitentului). */
+    val trustAnyCertificate: Boolean = false,
 ) {
     val title: String get() = name.ifBlank { address }
 
@@ -69,6 +71,7 @@ class ServerStore private constructor(context: Context) {
                 JSONObject().put("id", it.id).put("type", it.type.name).put("name", it.name)
                     .put("address", it.address).put("port", it.port).put("folder", it.folder)
                     .put("user", it.user).put("secret", Secrets.encrypt(it.password))
+                    .put("trustAny", it.trustAnyCertificate)
             )
         }
         prefs.edit().putString("list", json.toString()).apply()
@@ -82,7 +85,7 @@ class ServerStore private constructor(context: Context) {
             Server(
                 s.getLong("id"), ServerType.valueOf(s.getString("type")), s.getString("name"),
                 s.getString("address"), s.getInt("port"), s.getString("folder"), s.getString("user"),
-                Secrets.decrypt(s.optString("secret")),
+                Secrets.decrypt(s.optString("secret")), s.optBoolean("trustAny", false),
             )
         }
     }.getOrDefault(emptyList())

@@ -1,5 +1,29 @@
 package ro.adi.nota
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -91,7 +115,10 @@ import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxHeight
 
-/** Ecranul de redare, cu coada afișabilă peste copertă. */
+/**
+ * Ecranul de redare. În portret, coada e un panou tras de jos în sus: închis arată doar un mâner,
+ * iar deschis ia locul comenzilor, lăsând sus doar o bară mică cu melodia curentă.
+ */
 @Composable
 fun NowPlayingScreen(
     now: NowPlayingState,
@@ -101,14 +128,33 @@ fun NowPlayingScreen(
     onAddToPlaylist: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var showQueue by rememberSaveable { mutableStateOf(false) }
-    BackHandler { if (showQueue) showQueue = false else onClose() }
+    var showQueue by rememberSaveable { mutableStateOf(false) } // doar în peisaj
+    var showFormat by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val style = remember { Settings.get(context) }.playerStyle
     val centered = style != PlayerStyle.CLASSIC
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    // 0 = coada închisă, 1 = deschisă. Se schimbă direct la tragere și animat la eliberare.
+    val scope = rememberCoroutineScope()
+    var sheet by rememberSaveable { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
+    fun settle(target: Float) {
+        settling?.cancel()
+        settling = scope.launch {
+            animate(sheet, target, animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f)) { v, _ -> sheet = v }
+        }
+    }
+    BackHandler {
+        when {
+            landscape && showQueue -> showQueue = false
+            !landscape && sheet > 0.02f -> settle(0f)
+            else -> onClose()
+        }
+    }
 
     Surface(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
         if (remember { Settings.get(context) }.lava) LavaBackground(now.playing)
         if (style == PlayerStyle.IMMERSIVE) {
             // Coperta estompată ocupă tot fundalul, sub o umbră care păstrează textul lizibil.
@@ -124,28 +170,20 @@ fun NowPlayingScreen(
                 )
             )
         }
-        Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Închide") }
-                TransmitButton()
-                Text(
-                    if (showQueue) "Coada de redare" else "Se redă",
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
+        if (landscape) {
+            Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
+                PlayerTopBar(
+                    title = if (showQueue) "Coada de redare" else "Se redă",
+                    queueOpen = showQueue,
+                    onQueue = { showQueue = it },
+                    onClose = onClose,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onFormat = { showFormat = true },
                 )
-                IconToggleButton(checked = showQueue, onCheckedChange = { showQueue = it }) {
-                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Coada de redare")
-                }
-                PlayerMenu(onAddToPlaylist)
-            }
-            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-            when {
-                showQueue -> {
+                if (showQueue) {
                     QueueList(now, player, Modifier.weight(1f).fillMaxWidth())
                     Controls(now, player)
-                }
-                landscape -> Row(Modifier.weight(1f).fillMaxWidth()) {
+                } else Row(Modifier.weight(1f).fillMaxWidth()) {
                     // În peisaj: coperta în stânga, titlul și comenzile în dreapta.
                     BoxWithConstraints(
                         Modifier.weight(1f).fillMaxHeight().padding(16.dp),
@@ -156,7 +194,64 @@ fun NowPlayingScreen(
                         Controls(now, player)
                     }
                 }
-                else -> {
+            }
+        } else {
+            val density = LocalDensity.current
+            val peek = 60.dp
+            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val collapsedY = maxHeight - peek - navInset
+            val expandedY = statusInset + 76.dp
+            val collapsedPx = with(density) { collapsedY.toPx() }
+            val expandedPx = with(density) { expandedY.toPx() }
+            val travel = (collapsedPx - expandedPx).coerceAtLeast(1f)
+
+            // Panoul se trage și din interior: sus în listă, tragerea în jos îl închide.
+            val connection = remember(travel) {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (available.y < 0f && sheet < 1f) {
+                            settling?.cancel()
+                            sheet = (sheet - available.y / travel).coerceIn(0f, 1f)
+                            return Offset(0f, available.y)
+                        }
+                        return Offset.Zero
+                    }
+
+                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                        if (available.y > 0f && sheet > 0f) {
+                            settling?.cancel()
+                            sheet = (sheet - available.y / travel).coerceIn(0f, 1f)
+                            return Offset(0f, available.y)
+                        }
+                        return Offset.Zero
+                    }
+
+                    override suspend fun onPreFling(available: Velocity): Velocity {
+                        if (sheet > 0.001f && sheet < 0.999f) {
+                            settle(if (available.y < -300f) 1f else if (available.y > 300f) 0f else if (sheet > 0.5f) 1f else 0f)
+                            return available
+                        }
+                        return Velocity.Zero
+                    }
+                }
+            }
+
+            if (sheet < 0.98f) {
+                Column(
+                    Modifier.statusBarsPadding().navigationBarsPadding().padding(bottom = peek).graphicsLayer {
+                        alpha = (1f - sheet * 1.6f).coerceIn(0f, 1f)
+                        translationY = -sheet * 48.dp.toPx()
+                    }
+                ) {
+                    PlayerTopBar(
+                        title = "Se redă",
+                        queueOpen = sheet > 0.5f,
+                        onQueue = { settle(if (it) 1f else 0f) },
+                        onClose = onClose,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onFormat = { showFormat = true },
+                    )
                     BoxWithConstraints(
                         Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                         contentAlignment = Alignment.Center,
@@ -165,8 +260,117 @@ fun NowPlayingScreen(
                     Controls(now, player)
                 }
             }
+            if (sheet > 0.02f) {
+                QueueHeader(
+                    now, player,
+                    Modifier.statusBarsPadding().height(76.dp).graphicsLayer {
+                        alpha = ((sheet - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                    },
+                    onCollapse = { settle(0f) },
+                )
+            }
+            Surface(
+                Modifier
+                    .fillMaxWidth()
+                    .height(maxHeight - expandedY)
+                    .offset { IntOffset(0, (collapsedPx + (expandedPx - collapsedPx) * sheet).roundToInt()) }
+                    .nestedScroll(connection),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 3.dp,
+                shadowElevation = 8.dp,
+            ) {
+                Column {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(peek)
+                            .draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    settling?.cancel()
+                                    sheet = (sheet - delta / travel).coerceIn(0f, 1f)
+                                },
+                                onDragStopped = { velocity ->
+                                    settle(if (velocity < -500f) 1f else if (velocity > 500f) 0f else if (sheet > 0.5f) 1f else 0f)
+                                },
+                            )
+                            .clickable { settle(if (sheet > 0.5f) 0f else 1f) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier.padding(top = 10.dp).size(width = 36.dp, height = 4.dp)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Coada de redare", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(
+                                "${player.mediaItemCount} piese",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    QueueList(now, player, Modifier.weight(1f).fillMaxWidth().navigationBarsPadding())
+                }
+            }
         }
         }
+    }
+    if (showFormat) AudioFormatDialog(now.uri, now.title, now.duration) { showFormat = false }
+}
+
+@Composable
+private fun PlayerTopBar(
+    title: String,
+    queueOpen: Boolean,
+    onQueue: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onFormat: () -> Unit,
+) {
+    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Închide") }
+        TransmitButton()
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        IconToggleButton(checked = queueOpen, onCheckedChange = onQueue) {
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Coada de redare")
+        }
+        PlayerMenu(onAddToPlaylist, onFormat)
+    }
+}
+
+/** Bara mică din care se vede melodia curentă cât timp coada e deschisă. */
+@Composable
+private fun QueueHeader(now: NowPlayingState, player: Player, modifier: Modifier, onCollapse: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Artwork(now.uri, Modifier.size(52.dp))
+        Column(Modifier.weight(1f)) {
+            Text(now.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                now.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = { if (now.playing) player.pause() else player.play() }) {
+            Icon(if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (now.playing) "Pauză" else "Redă")
+        }
+        IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, "Închide coada") }
     }
 }
 
@@ -274,7 +478,7 @@ private fun VinylDisc(now: NowPlayingState, side: Dp) {
 }
 
 @Composable
-private fun PlayerMenu(onAddToPlaylist: () -> Unit) {
+private fun PlayerMenu(onAddToPlaylist: () -> Unit, onFormat: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Opțiuni de redare") }
@@ -284,6 +488,13 @@ private fun PlayerMenu(onAddToPlaylist: () -> Unit) {
                 onClick = {
                     open = false
                     onAddToPlaylist()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Detalii format audio") },
+                onClick = {
+                    open = false
+                    onFormat()
                 },
             )
             HorizontalDivider()

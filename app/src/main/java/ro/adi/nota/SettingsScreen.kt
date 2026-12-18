@@ -3,6 +3,9 @@
 package ro.adi.nota
 
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +88,26 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 Toggle("Culori din copertă", "Pentru ecranul de redare și mini-player", settings.coverColors) {
                     settings.coverColors = it
                 }
+
+                val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) {
+                        val message = if (LogoFont.import(context, uri)) "Fontul logoului a fost schimbat" else "Fișierul nu e un font valid"
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                ListItem(
+                    headlineContent = { Text("Font pentru logo") },
+                    supportingContent = {
+                        Text(
+                            if (LogoFont.family != null) "Font personalizat încărcat"
+                            else "Alege un fișier .ttf sau .otf de pe telefon. Nu se include în aplicație"
+                        )
+                    },
+                    trailingContent = {
+                        if (LogoFont.family != null) TextButton(onClick = { LogoFont.clear(context) }) { Text("Elimină") }
+                    },
+                    modifier = Modifier.clickable { pickFont.launch(arrayOf("*/*")) },
+                )
 
                 Section("Player")
                 Choice("Ecran de redare", PlayerStyle.entries, settings.playerStyle, { it.label }) {

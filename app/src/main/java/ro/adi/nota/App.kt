@@ -89,6 +89,7 @@ fun App() {
 
     // Navigare
     val settings = remember { Settings.get(context) }
+    remember { LogoFont.load(context) }
     var tab by rememberSaveable { mutableIntStateOf(settings.startTab.ordinal) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var albumKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -262,7 +263,7 @@ fun App() {
                         when {
                             detail != null -> Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             searching -> SearchField(query) { query = it }
-                            else -> Text("Musmix player")
+                            else -> Text("Musmix player", fontFamily = LogoFont.family)
                         }
                     },
                     actions = {

@@ -37,6 +37,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
@@ -93,9 +100,45 @@ fun LibraryTabs(
     onNewList: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-            TABS.forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { onTab(i) }, text = { Text(label) })
+        val sorted = remember(tracks, sort) { tracks.sortedFor(sort) }
+        // Taburile, „Amestecă tot" și sortarea sunt într-o singură pastilă; ultimele două apar doar la Melodii.
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize(),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+        ) {
+            Column(Modifier.padding(6.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    TABS.forEachIndexed { i, label ->
+                        val selected = tab == i
+                        val background by animateColorAsState(
+                            if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            label = "tabBackground",
+                        )
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(26.dp)).background(background)
+                                .clickable { onTab(i) }.padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                AnimatedVisibility(visible = tab == 2 && sorted.isNotEmpty()) {
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalButton(onClick = { onShuffle(sorted) }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Shuffle, null)
+                            Text("  Amestecă tot")
+                        }
+                        SortMenu(sort, onSort)
+                    }
+                }
             }
         }
         AnimatedContent(
@@ -112,23 +155,7 @@ fun LibraryTabs(
         when (page) {
             0 -> AlbumGrid(albums, onAlbum)
             1 -> ArtistList(artists, onArtist)
-            2 -> {
-                val sorted = remember(tracks, sort) { tracks.sortedFor(sort) }
-                SongList(sorted, currentUri, onPlay, actions) {
-                    if (sorted.isNotEmpty()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FilledTonalButton(onClick = { onShuffle(sorted) }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.Shuffle, null)
-                                Text("  Amestecă tot")
-                            }
-                            SortMenu(sort, onSort)
-                        }
-                    }
-                }
-            }
+            2 -> SongList(sorted, currentUri, onPlay, actions) {}
             else -> Playlists(favoriteCount, playlists, onList, onNewList)
         }
         }

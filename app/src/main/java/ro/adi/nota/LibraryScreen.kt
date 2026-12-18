@@ -37,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -164,6 +165,7 @@ private fun Playlists(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
         item {
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text("Favorite") },
                 supportingContent = { Text(songCount(favoriteCount)) },
                 leadingContent = { Icon(Icons.Rounded.Favorite, null, tint = MaterialTheme.colorScheme.primary) },
@@ -172,6 +174,7 @@ private fun Playlists(
         }
         items(playlists, key = { it.id }) { playlist ->
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(songCount(playlist.uris.size)) },
                 leadingContent = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) },
@@ -180,6 +183,7 @@ private fun Playlists(
         }
         item {
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text("Listă nouă") },
                 leadingContent = { Icon(Icons.Rounded.Add, null) },
                 modifier = Modifier.clickable(onClick = onNewList),
@@ -229,6 +233,7 @@ private fun ArtistList(artists: List<Artist>, onArtist: (Artist) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
         items(artists, key = { it.name }) { artist ->
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(songCount(artist.tracks.size)) },
                 leadingContent = { Artwork(artist.tracks.first().uri, Modifier.size(48.dp), shape = CircleShape) },
@@ -289,6 +294,7 @@ private fun SongList(
         itemsIndexed(tracks, key = { _, t -> t.uri }) { i, track ->
             val subtitle = listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" • ")
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = {
                     Text(
                         track.title,

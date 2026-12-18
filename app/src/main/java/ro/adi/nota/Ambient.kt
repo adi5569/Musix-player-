@@ -3,7 +3,7 @@ package ro.adi.nota
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,7 +38,7 @@ fun AmbientGlow(uris: List<String>, modifier: Modifier = Modifier) {
     } else {
         Color(
             ColorUtils.HSLToColor(
-                floatArrayOf(found[0], found[1].coerceIn(0.45f, 0.9f), if (dark) 0.42f else 0.66f)
+                floatArrayOf(found[0], found[1].coerceIn(0.5f, 0.9f), if (dark) 0.36f else 0.62f)
             )
         )
     }
@@ -47,11 +46,13 @@ fun AmbientGlow(uris: List<String>, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(
         modifier
             .fillMaxWidth()
-            .height(460.dp)
+            .fillMaxHeight(0.62f)
             .background(
                 Brush.verticalGradient(
-                    0f to color.copy(alpha = color.alpha * if (dark) 0.55f else 0.45f),
-                    0.5f to color.copy(alpha = color.alpha * if (dark) 0.28f else 0.22f),
+                    0f to color.copy(alpha = color.alpha * if (dark) 0.90f else 0.70f),
+                    0.25f to color.copy(alpha = color.alpha * if (dark) 0.64f else 0.50f),
+                    0.5f to color.copy(alpha = color.alpha * if (dark) 0.34f else 0.26f),
+                    0.75f to color.copy(alpha = color.alpha * if (dark) 0.12f else 0.09f),
                     1f to Color.Transparent,
                 )
             )

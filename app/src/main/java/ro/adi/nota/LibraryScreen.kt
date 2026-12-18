@@ -92,7 +92,7 @@ fun LibraryTabs(
     onNewList: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab) {
+        PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
             TABS.forEachIndexed { i, label ->
                 Tab(selected = tab == i, onClick = { onTab(i) }, text = { Text(label) })
             }

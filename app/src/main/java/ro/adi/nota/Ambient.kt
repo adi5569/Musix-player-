@@ -47,11 +47,11 @@ fun AmbientGlow(uris: List<String>, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(
         modifier
             .fillMaxWidth()
-            .height(340.dp)
+            .height(460.dp)
             .background(
                 Brush.verticalGradient(
-                    0f to color.copy(alpha = color.alpha * if (dark) 0.50f else 0.42f),
-                    0.45f to color.copy(alpha = color.alpha * if (dark) 0.20f else 0.16f),
+                    0f to color.copy(alpha = color.alpha * if (dark) 0.55f else 0.45f),
+                    0.5f to color.copy(alpha = color.alpha * if (dark) 0.28f else 0.22f),
                     1f to Color.Transparent,
                 )
             )

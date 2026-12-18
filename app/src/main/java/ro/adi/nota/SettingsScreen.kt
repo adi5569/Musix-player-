@@ -89,26 +89,6 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                     settings.coverColors = it
                 }
 
-                val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) {
-                        val message = if (LogoFont.import(context, uri)) "Fontul logoului a fost schimbat" else "Fișierul nu e un font valid"
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                    }
-                }
-                ListItem(
-                    headlineContent = { Text("Font pentru logo") },
-                    supportingContent = {
-                        Text(
-                            if (LogoFont.family != null) "Font personalizat încărcat"
-                            else "Alege un fișier .ttf sau .otf de pe telefon. Nu se include în aplicație"
-                        )
-                    },
-                    trailingContent = {
-                        if (LogoFont.family != null) TextButton(onClick = { LogoFont.clear(context) }) { Text("Elimină") }
-                    },
-                    modifier = Modifier.clickable { pickFont.launch(arrayOf("*/*")) },
-                )
-
                 Section("Player")
                 Choice("Ecran de redare", PlayerStyle.entries, settings.playerStyle, { it.label }) {
                     settings.playerStyle = it

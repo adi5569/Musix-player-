@@ -14,7 +14,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
@@ -89,7 +94,6 @@ fun App() {
 
     // Navigare
     val settings = remember { Settings.get(context) }
-    remember { LogoFont.load(context) }
     var tab by rememberSaveable { mutableIntStateOf(settings.startTab.ordinal) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var albumKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -263,7 +267,7 @@ fun App() {
                         when {
                             detail != null -> Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             searching -> SearchField(query) { query = it }
-                            else -> Text("Musmix player", fontFamily = LogoFont.family)
+                            else -> BrandLogo()
                         }
                     },
                     actions = {
@@ -534,5 +538,21 @@ private fun EmptyLibrary(onAllow: () -> Unit, onAddFolder: () -> Unit) {
         Text("Nicio melodie găsită", textAlign = TextAlign.Center)
         Button(onClick = onAddFolder, modifier = Modifier.padding(top = 16.dp)) { Text("Adaugă folder") }
         TextButton(onClick = onAllow) { Text("Permite accesul la muzică") }
+    }
+}
+
+
+@Composable
+private fun BrandLogo() {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Image(
+            painterResource(R.drawable.logo_musmix), "Musmix player",
+            Modifier.height(28.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+        )
+        Image(
+            painterResource(R.drawable.logo_player), null,
+            Modifier.height(6.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+        )
     }
 }

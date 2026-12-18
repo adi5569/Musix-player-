@@ -93,6 +93,9 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 Toggle("Animație de lavă", "Fundal în mișcare pe ecranul de redare, în culorile copertei", settings.lava) {
                     settings.lava = it
                 }
+                Toggle("Culori ambientale", "O strălucire discretă sus, în culorile copertei, bannerului sau avatarului", settings.ambient) {
+                    settings.ambient = it
+                }
                 Choice("Mini-player", MiniPlayerStyle.entries, settings.miniPlayer, { it.label }) {
                     settings.miniPlayer = it
                 }

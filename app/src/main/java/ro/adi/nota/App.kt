@@ -16,6 +16,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -232,11 +235,22 @@ fun App() {
     }
     BackHandler(enabled = listId != null || albumKey != null || artistName != null || searching) { back() }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        if (settings.ambient) {
+            // Pagina deschisă își alege imaginea; pe paginile principale se folosește coperta piesei curente.
+            val glowUris = (openList?.second ?: album?.tracks ?: artist?.tracks)?.take(4)?.map { it.uri }
+                ?: listOfNotNull(now.uri)
+            AmbientGlow(glowUris, Modifier.align(Alignment.TopCenter))
+        }
         Scaffold(
+            containerColor = Color.Transparent,
             topBar = {
                 val detail = openList?.first ?: album?.title ?: artist?.name
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
                     navigationIcon = {
                         if (detail != null || searching) {
                             IconButton(onClick = { back() }) {

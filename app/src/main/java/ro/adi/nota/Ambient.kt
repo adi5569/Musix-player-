@@ -33,27 +33,10 @@ fun AmbientGlow(uris: List<String>, modifier: Modifier = Modifier) {
         }
     }
     val found = accent
-    val target = if (found == null) {
-        Color.Transparent
-    } else {
-        Color(
-            ColorUtils.HSLToColor(
-                floatArrayOf(found[0], found[1].coerceIn(0.5f, 0.9f), if (dark) 0.36f else 0.62f)
-            )
-        )
+    val target = found?.let {
+        Color(ColorUtils.HSLToColor(floatArrayOf(it[0], it[1].coerceIn(0.5f, 0.9f), 0.5f)))
     }
-    val color by animateColorAsState(target, label = "ambient")
-    androidx.compose.foundation.layout.Box(
-        modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-            .background(
-                Brush.verticalGradient(
-                    0f to color.copy(alpha = color.alpha * if (dark) 0.90f else 0.70f),
-                    0.30f to color.copy(alpha = color.alpha * if (dark) 0.60f else 0.46f),
-                    0.60f to color.copy(alpha = color.alpha * if (dark) 0.34f else 0.26f),
-                    1f to color.copy(alpha = color.alpha * if (dark) 0.16f else 0.12f),
-                )
-            )
-    )
+    val tint by animateColorAsState(target ?: MaterialTheme.colorScheme.primary, label = "ambient")
+    // Aceeași animație de lavă ca pe ecranul de redare, dar mai calmă și mai discretă, în culorile imaginii.
+    LavaBackground(playing = false, modifier = modifier, tint = tint, intensity = if (dark) 0.85f else 0.75f)
 }

@@ -58,7 +58,12 @@ private fun lavaPalette(primary: Color, dark: Boolean): List<Color> {
  * odată cu coperta. Merge mai încet când muzica e oprită și stă pe loc dacă animațiile sunt oprite din sistem.
  */
 @Composable
-fun LavaBackground(playing: Boolean, modifier: Modifier = Modifier) {
+fun LavaBackground(
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+    tint: Color? = null,   // dacă lipsește, culorile vin din tema curentă
+    intensity: Float = 1f, // cât de vizibile sunt petele
+) {
     val context = LocalContext.current
     val animationsOff = remember {
         AndroidSettings.Global.getFloat(context.contentResolver, AndroidSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -80,8 +85,9 @@ fun LavaBackground(playing: Boolean, modifier: Modifier = Modifier) {
 
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
-    val palette = remember(scheme.primary, dark) { lavaPalette(scheme.primary, dark) }
-    val strength = if (dark) 0.55f else 0.50f
+    val base = tint ?: scheme.primary
+    val palette = remember(base, dark) { lavaPalette(base, dark) }
+    val strength = (if (dark) 0.55f else 0.50f) * intensity
 
     androidx.compose.foundation.layout.Box(
         modifier.fillMaxSize().drawBehind {

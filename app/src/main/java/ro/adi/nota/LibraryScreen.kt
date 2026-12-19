@@ -285,7 +285,12 @@ fun CollectionScreen(
                 shape = MaterialTheme.shapes.medium,
             )
             Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                var showInfo by remember { mutableStateOf(false) }
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = if (subtitle == "Artist") Modifier.clickable { showInfo = true } else Modifier,
+                )
+                if (showInfo) ArtistInfoSheet(title) { showInfo = false }
                 Text(
                     "$subtitle • ${songCount(tracks.size)}",
                     style = MaterialTheme.typography.bodyMedium,

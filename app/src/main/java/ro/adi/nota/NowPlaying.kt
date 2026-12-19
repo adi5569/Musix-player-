@@ -425,13 +425,31 @@ private fun PlayerTitles(now: NowPlayingState, centered: Boolean, favorite: Bool
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                listOf(now.artist, now.album).filter { it.isNotBlank() }.joinToString(" • "),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            var showArtist by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+            ) {
+                if (now.artist.isNotBlank()) {
+                    Text(
+                        now.artist,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp)).clickable { showArtist = true },
+                    )
+                }
+                if (now.album.isNotBlank()) {
+                    Text(
+                        (if (now.artist.isNotBlank()) " • " else "") + now.album,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
+            if (showArtist) ArtistInfoSheet(now.artist) { showArtist = false }
         }
         val pop = remember { Animatable(1f) }
         LaunchedEffect(favorite) {

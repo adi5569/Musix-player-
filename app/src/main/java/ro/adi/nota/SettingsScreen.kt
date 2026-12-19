@@ -3,6 +3,7 @@
 package ro.adi.nota
 
 import android.os.Build
+import kotlin.math.roundToInt
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -136,6 +137,29 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 Choice("Fila de pornire", StartTab.entries, settings.startTab, { it.label }) {
                     settings.startTab = it
                 }
+
+                Section("Versuri")
+                Toggle("Descarcă versuri automat", "Din LRCLIB, gratuit. Trimite doar titlul, artistul și durata", settings.lyricsAuto) {
+                    settings.lyricsAuto = it
+                }
+                Choice("Mărime text", LyricsSize.entries, settings.lyricsSize, { it.label }) { settings.lyricsSize = it }
+                Choice("Aliniere", LyricsAlign.entries, settings.lyricsAlign, { it.label }) { settings.lyricsAlign = it }
+                Toggle("Estompează liniile inactive", "Doar pe Android 12 sau mai nou", settings.lyricsBlur) {
+                    settings.lyricsBlur = it
+                }
+                ListItem(
+                    headlineContent = { Text("Sincronizare") },
+                    supportingContent = {
+                        Column {
+                            Text("%+.1f s. Pozitiv = versurile apar mai devreme".format(settings.lyricsOffset / 1000f))
+                            androidx.compose.material3.Slider(
+                                value = settings.lyricsOffset.toFloat(),
+                                onValueChange = { settings.lyricsOffset = (it / 100f).roundToInt() * 100 },
+                                valueRange = -3000f..3000f,
+                            )
+                        }
+                    },
+                )
 
                 Section("Despre")
                 ListItem(headlineContent = { Text("Musmix player") }, supportingContent = { Text("Versiunea $version") })

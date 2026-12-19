@@ -136,6 +136,7 @@ fun NowPlayingScreen(
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) } // doar în peisaj
     var showFormat by rememberSaveable { mutableStateOf(false) }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val style = remember { Settings.get(context) }.playerStyle
     val centered = style != PlayerStyle.CLASSIC
@@ -185,14 +186,20 @@ fun NowPlayingScreen(
                     onClose = onClose,
                     onAddToPlaylist = onAddToPlaylist,
                     onFormat = { showFormat = true },
+                    lyricsOn = showLyrics,
+                    onLyrics = { showLyrics = !showLyrics },
                 )
                 if (showQueue) {
                     QueueList(now, player, Modifier.weight(1f).fillMaxWidth())
                     Controls(now, player)
                 } else Row(Modifier.weight(1f).fillMaxWidth()) {
                     // În peisaj: coperta în stânga, titlul și comenzile în dreapta.
-                    BoxWithConstraints(
-                        Modifier.weight(1f).fillMaxHeight().padding(16.dp),
+                    if (showLyrics) LyricsPanel(now, player, Modifier.weight(1f).fillMaxHeight()) { showLyrics = false }
+                    else BoxWithConstraints(
+                        Modifier.weight(1f).fillMaxHeight().padding(16.dp).clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { showLyrics = true },
                         contentAlignment = Alignment.Center,
                     ) { PlayerCover(now, style, min(maxWidth, maxHeight)) }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
@@ -257,10 +264,16 @@ fun NowPlayingScreen(
                         onClose = onClose,
                         onAddToPlaylist = onAddToPlaylist,
                         onFormat = { showFormat = true },
+                        lyricsOn = showLyrics,
+                        onLyrics = { showLyrics = !showLyrics },
                         queueButton = false,
                     )
-                    BoxWithConstraints(
-                        Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                    if (showLyrics) LyricsPanel(now, player, Modifier.weight(1f).fillMaxWidth()) { showLyrics = false }
+                    else BoxWithConstraints(
+                        Modifier.weight(1f).fillMaxWidth().padding(24.dp).clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { showLyrics = true },
                         contentAlignment = Alignment.Center,
                     ) { PlayerCover(now, style, min(maxWidth, maxHeight)) }
                     PlayerTitles(now, centered, favorite, onFavorite, onOpenArtist, onOpenAlbum)
@@ -339,6 +352,8 @@ private fun PlayerTopBar(
     onClose: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onFormat: () -> Unit,
+    lyricsOn: Boolean = false,
+    onLyrics: () -> Unit = {},
     queueButton: Boolean = true,
 ) {
     Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -356,7 +371,7 @@ private fun PlayerTopBar(
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Coada de redare")
             }
         } else TransmitButton()
-        PlayerMenu(onAddToPlaylist, onFormat)
+        PlayerMenu(onAddToPlaylist, onFormat, lyricsOn, onLyrics)
     }
 }
 
@@ -518,11 +533,18 @@ private fun VinylDisc(now: NowPlayingState, side: Dp) {
 }
 
 @Composable
-private fun PlayerMenu(onAddToPlaylist: () -> Unit, onFormat: () -> Unit) {
+private fun PlayerMenu(onAddToPlaylist: () -> Unit, onFormat: () -> Unit, lyricsOn: Boolean, onLyrics: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Opțiuni de redare") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(if (lyricsOn) "Ascunde versurile" else "Versuri") },
+                onClick = {
+                    open = false
+                    onLyrics()
+                },
+            )
             DropdownMenuItem(
                 text = { Text("Adaugă în listă") },
                 onClick = {

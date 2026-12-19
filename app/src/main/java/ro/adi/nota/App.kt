@@ -390,6 +390,18 @@ fun App() {
                         onFavorite = { now.uri?.let(userData::toggleFavorite) },
                         onAddToPlaylist = { addingTrack = now.uri },
                         onClose = { showPlayer = false },
+                        onOpenArtist = {
+                            listId = null; albumKey = null; searching = false
+                            artistName = now.artist.ifBlank { null }
+                            showPlayer = false
+                        },
+                        onOpenAlbum = {
+                            byUri[now.uri]?.albumKey?.let {
+                                listId = null; artistName = null; searching = false
+                                albumKey = it
+                                showPlayer = false
+                            }
+                        },
                     )
                 }
             }

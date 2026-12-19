@@ -49,6 +49,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import androidx.media3.common.MediaItem
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -129,6 +131,8 @@ fun NowPlayingScreen(
     onFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onClose: () -> Unit,
+    onOpenArtist: () -> Unit = {},
+    onOpenAlbum: () -> Unit = {},
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) } // doar în peisaj
     var showFormat by rememberSaveable { mutableStateOf(false) }
@@ -192,7 +196,7 @@ fun NowPlayingScreen(
                         contentAlignment = Alignment.Center,
                     ) { PlayerCover(now, style, min(maxWidth, maxHeight)) }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                        PlayerTitles(now, centered, favorite, onFavorite)
+                        PlayerTitles(now, centered, favorite, onFavorite, onOpenArtist, onOpenAlbum)
                         Controls(now, player)
                     }
                 }
@@ -259,7 +263,7 @@ fun NowPlayingScreen(
                         Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                         contentAlignment = Alignment.Center,
                     ) { PlayerCover(now, style, min(maxWidth, maxHeight)) }
-                    PlayerTitles(now, centered, favorite, onFavorite)
+                    PlayerTitles(now, centered, favorite, onFavorite, onOpenArtist, onOpenAlbum)
                     Controls(now, player)
                 }
             }
@@ -407,8 +411,16 @@ private fun PlayerCover(now: NowPlayingState, style: PlayerStyle, side: Dp) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlayerTitles(now: NowPlayingState, centered: Boolean, favorite: Boolean, onFavorite: () -> Unit) {
+private fun PlayerTitles(
+    now: NowPlayingState,
+    centered: Boolean,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
+    onOpenArtist: () -> Unit,
+    onOpenAlbum: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -436,7 +448,8 @@ private fun PlayerTitles(now: NowPlayingState, centered: Boolean, favorite: Bool
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp)).clickable { showArtist = true },
+                        modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))
+                            .combinedClickable(onClick = { showArtist = true }, onLongClick = onOpenArtist),
                     )
                 }
                 if (now.album.isNotBlank()) {
@@ -445,7 +458,8 @@ private fun PlayerTitles(now: NowPlayingState, centered: Boolean, favorite: Bool
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))
+                            .combinedClickable(onClick = {}, onLongClick = onOpenAlbum),
                     )
                 }
             }

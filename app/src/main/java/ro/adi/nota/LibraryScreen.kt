@@ -101,44 +101,37 @@ fun LibraryTabs(
 ) {
     Column(Modifier.fillMaxSize()) {
         val sorted = remember(tracks, sort) { tracks.sortedFor(sort) }
-        // Taburile, „Amestecă tot" și sortarea sunt într-o singură pastilă; ultimele două apar doar la Melodii.
+        // Taburile, shuffle, taburile și sortarea într-o singură pastilă compactă, pe un rând.
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize(),
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
         ) {
-            Column(Modifier.padding(6.dp)) {
-                Row(Modifier.fillMaxWidth()) {
-                    TABS.forEachIndexed { i, label ->
-                        val selected = tab == i
-                        val background by animateColorAsState(
-                            if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                            label = "tabBackground",
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onShuffle(sorted) }, enabled = sorted.isNotEmpty()) {
+                    Icon(Icons.Rounded.Shuffle, "Amestecă tot")
+                }
+                TABS.forEachIndexed { i, label ->
+                    val selected = tab == i
+                    val background by animateColorAsState(
+                        if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        label = "tabBackground",
+                    )
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(background)
+                            .clickable { onTab(i) }.padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(26.dp)).background(background)
-                                .clickable { onTab(i) }.padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
-                AnimatedVisibility(visible = tab == 2 && sorted.isNotEmpty()) {
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(onClick = { onShuffle(sorted) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.Shuffle, null)
-                            Text("  Amestecă tot")
-                        }
-                        SortMenu(sort, onSort)
-                    }
-                }
+                SortMenu(sort, onSort)
             }
         }
         AnimatedContent(
